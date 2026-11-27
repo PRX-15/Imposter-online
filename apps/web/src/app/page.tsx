@@ -23,31 +23,34 @@ export default function HomePage(){
  const [playerId,setPlayerId]=useState(""),[sessionToken,setSessionToken]=useState(""),[privateRole,setPrivateRole]=useState<PrivateRole|null>(null);
  const [socket,setSocket]=useState<Socket|null>(null),[onlineVoted,setOnlineVoted]=useState(false),[voteProgress,setVoteProgress]=useState({voteCount:0,totalEligible:0});
  const wordChoices=useMemo(()=>category==="Random"?WORD_DATABASE:WORD_DATABASE.filter(w=>w.category===category),[category]);
- const activePlayer=players[revealIndex],activeRole=activePlayer?roles[activePlayer.id]:undefined;\n const civilian = players.find(p=>roles[p.id]?.role==="civilian");
+ const activePlayer=players[revealIndex],activeRole=activePlayer?roles[activePlayer.id]:undefined;
+ const civilian=players.find(p=>roles[p.id]?.role==="civilian");
  const onlineHost=!!room&&playerId===room.hostPlayerId;
 
- useEffect(()=>{if(mode!=="online"||!["online-lobby","online-game"].includes(screen))return;
-   const client=io(API_URL,{transports:["websocket","polling"]});setSocket(client);
-   client.on("connect_error",()=>setError("Could not connect to the game server. Check the server URL and try again."));
-   client.on("room:updated",(snapshot:PublicRoom)=>setRoom(snapshot));
-   client.on("game:started",(snapshot:PublicRoom)=>{setRoom(snapshot);setScreen("online-game");});
-   client.on("game:roleAssigned",(role:PrivateRole)=>setPrivateRole(role));
-   client.on("game:phaseChanged",(snapshot:PublicRoom)=>{setRoom(snapshot);setOnlineVoted(false);});
-   client.on("game:votingProgress",(progress:{voteCount:number;totalEligible:number})=>setVoteProgress(progress));
-   client.on("game:results",(outcome:ReturnType<typeof calculateVoteResult>)=>setResult(outcome));
-   return()=>{client.disconnect();setSocket(null);};
- },[mode,screen]);
+ useEffect(()=>{
+  if(mode!=="online")return;
+  const client=io(API_URL,{transports:["websocket","polling"]});
+  setSocket(client);
+  client.on("connect_error",()=>setError("Could not connect to the game server. Check the server URL and try again."));
+  client.on("room:updated",(snapshot:PublicRoom)=>setRoom(snapshot));
+  client.on("game:started",(snapshot:PublicRoom)=>{setRoom(snapshot);setScreen("online-game");});
+  client.on("game:roleAssigned",(role:PrivateRole)=>setPrivateRole(role));
+  client.on("game:phaseChanged",(snapshot:PublicRoom)=>{setRoom(snapshot);setOnlineVoted(false);});
+  client.on("game:votingProgress",(progress:{voteCount:number;totalEligible:number})=>setVoteProgress(progress));
+  client.on("game:results",(outcome:ReturnType<typeof calculateVoteResult>)=>setResult(outcome));
+  return()=>{client.disconnect();setSocket(null);};
+ },[mode]);
 
  function addPlayer(){const name=draft.trim();if(!name||names.length>=maxPlayers)return;if(names.some(n=>n.toLowerCase()===name.toLowerCase())){setError("Player names must be unique.");return;}setNames(list=>[...list,name]);setDraft("");setError("");}
- function startLocal(){try{const clean=validatePlayerNames(names,maxPlayers);validateSettings({...DEFAULT_SETTINGS,maxPlayers,imposterCount});const roster=clean.map((name,i)=>({id:"local-"+i+"-"+makeId(),name,connected:true,isHost:i===0,eliminated:false}));const word=chooseWord(wordChoices,lastWord);setLastWord(word.word);setPlayers(roster);setRoles(assignRoles(roster,word,imposterCount));setRevealIndex(0);setRevealed(false);setVotes({});setVoterIndex(0);setTarget("");setResult(null);setError("");setScreen("reveal");}catch(e){setError(e instanceof Error?e.message:"Unable to start game.");}}
+ function startLocal(){try{const clean=validatePlayerNames(names,maxPlayers);validateSettings({...DEFAULT_SETTINGS,maxPlayers,imposterCount:1});const roster=clean.map((name,i)=>({id:"local-"+i+"-"+makeId(),name,connected:true,isHost:i===0,eliminated:false}));const word=chooseWord(wordChoices,lastWord);setLastWord(word.word);setPlayers(roster);setRoles(assignRoles(roster,word,1));setRevealIndex(0);setRevealed(false);setVotes({});setVoterIndex(0);setTarget("");setResult(null);setError("");setScreen("reveal");}catch(e){setError(e instanceof Error?e.message:"Unable to start game.");}}
  function voteLocal(){const voter=players[voterIndex];if(!voter||!target)return;const next={...votes,[voter.id]:target};if(voterIndex===players.length-1){const imposters=players.filter(p=>roles[p.id]?.role==="imposter").map(p=>p.id);try{setVotes(next);setResult(calculateVoteResult(players.map(p=>p.id),next,imposters));setScreen("results");}catch(e){setError(e instanceof Error?e.message:"Voting failed.");}}else{setVotes(next);setVoterIndex(i=>i+1);setTarget("");setError("");}}
- function reset(){setScreen("home");setVotes({});setResult(null);setRoom(null);setPrivateRole(null);setPlayerId("");setSessionToken("");setError("");}
+ function reset(){setMode("local");setScreen("home");setVotes({});setResult(null);setRoom(null);setPrivateRole(null);setPlayerId("");setSessionToken("");setError("");}
  function again(){
   if(mode==="online"&&room){setError("Online rematches are not available yet. Create a new room to play again.");return;}
   startLocal();
-}
- function emit<T>(event:string,payload:unknown):Promise<Ack<T>>{return new Promise(resolve=>{if(!socket){resolve({ok:false,error:"Not connected to the server."} as Ack<T>);return;}socket.emit(event,payload,(response:Ack<T>)=>resolve(response));});}
- async function createRoom(){try{if(!nickname.trim())throw new Error("Enter your nickname.");const response=await emit<{roomId:string;roomCode:string;playerId:string;sessionToken:string;snapshot:PublicRoom}>("room:create",{nickname,settings:{...DEFAULT_SETTINGS,maxPlayers,imposterCount}});if(!response.ok)throw new Error(response.error);setRoom(response.snapshot);setPlayerId(response.playerId);setSessionToken(response.sessionToken);setError("");setScreen("online-lobby");}catch(e){setError(e instanceof Error?e.message:"Room creation failed.");}}
+ }
+ function emit<T>(event:string,payload:unknown):Promise<Ack<T>>{return new Promise(resolve=>{if(!socket||!socket.connected){resolve({ok:false,error:"Not connected to the server."} as Ack<T>);return;}socket.emit(event,payload,(response:Ack<T>)=>resolve(response));});}
+ async function createRoom(){try{if(!nickname.trim())throw new Error("Enter your nickname.");const response=await emit<{roomId:string;roomCode:string;playerId:string;sessionToken:string;snapshot:PublicRoom}>("room:create",{nickname,settings:{...DEFAULT_SETTINGS,maxPlayers,imposterCount:1}});if(!response.ok)throw new Error(response.error);setRoom(response.snapshot);setPlayerId(response.playerId);setSessionToken(response.sessionToken);setError("");setScreen("online-lobby");}catch(e){setError(e instanceof Error?e.message:"Room creation failed.");}}
  async function joinRoom(){try{if(!nickname.trim()||!joinCode.trim())throw new Error("Enter your nickname and room code.");const response=await emit<{playerId:string;sessionToken:string;snapshot:PublicRoom}>("room:join",{nickname,code:joinCode});if(!response.ok)throw new Error(response.error);setRoom(response.snapshot);setPlayerId(response.playerId);setSessionToken(response.sessionToken);setError("");setScreen("online-lobby");}catch(e){setError(e instanceof Error?e.message:"Could not join room.");}}
  async function startOnline(){if(!room)return;const response=await emit<{snapshot:PublicRoom}>("game:start",{code:room.code,playerId});if(!response.ok)setError(response.error??"Could not start game.");else{setRoom(response.snapshot);setScreen("online-game");}}
  async function phase(next:GamePhase){if(!room)return;const response=await emit<{snapshot:PublicRoom}>("game:phase",{code:room.code,playerId,phase:next});if(!response.ok)setError(response.error??"Phase transition failed.");else setRoom(response.snapshot);}
@@ -61,7 +64,7 @@ export default function HomePage(){
  {screen==="setup"&&<section className="card"><div className="eyebrow">{mode==="local"?"Same device":"Multiplayer rooms"}</div><h2 className="sectionTitle">{mode==="local"?"Set up your game":"Play online"}</h2>
  {mode==="local"?<>
  <div className="field"><label htmlFor="category">WORD CATEGORY</label><select id="category" className="select" value={category} onChange={e=>setCategory(e.target.value)}><option>Random</option>{CATEGORY_NAMES.map(c=><option key={c}>{c}</option>)}</select></div>
- <div className="field"><label htmlFor="imposters">IMPOSTERS</label><select id="imposters" className="select" value={imposterCount} onChange={e=>setImposterCount(Number(e.target.value))}>{Array.from({length:Math.min(5,Math.max(1,names.length-1))},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></div>
+ <div className="field"><label htmlFor="imposters">IMPOSTERS</label><select id="imposters" className="select" value={imposterCount} onChange={e=>setImposterCount(Number(e.target.value))}><option value={1}>1</option></select></div>
  <div className="field"><label htmlFor="maximum">MAX PLAYERS</label><select id="maximum" className="select" value={maxPlayers} onChange={e=>setMaxPlayers(Number(e.target.value))}>{[10,12,15,20].map(n=><option key={n}>{n}</option>)}</select></div>
  <div className="field"><label htmlFor="new-player">ADD PLAYER ({names.length}/{maxPlayers})</label><div className="row"><input id="new-player" className="input" value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>e.key==="Enter"&&addPlayer()} placeholder="Player name" maxLength={24}/><button className="btn secondary" onClick={addPlayer} disabled={!draft.trim()||names.length>=maxPlayers}>Add</button></div></div>
  <div className="playerList">{names.map((name,i)=><div className="playerRow" key={i}><span className="playerNumber">{i+1}</span><span style={{flex:1}}>{name}</span><button className="btn ghost" onClick={()=>setNames(list=>list.filter((_,j)=>j!==i))} disabled={names.length<=3}>×</button></div>)}</div>
@@ -69,7 +72,7 @@ export default function HomePage(){
  </>:<>
  <div className="field"><label htmlFor="nickname">YOUR NICKNAME</label><input id="nickname" className="input" value={nickname} onChange={e=>setNickname(e.target.value)} maxLength={24} placeholder="Enter nickname"/></div>
  <div className="field"><label htmlFor="maximum-online">ROOM CAPACITY</label><select id="maximum-online" className="select" value={maxPlayers} onChange={e=>setMaxPlayers(Number(e.target.value))}>{[4,6,8,10,12,15,20].map(n=><option key={n}>{n}</option>)}</select></div>
- <div className="field"><label htmlFor="imposter-online">IMPOSTERS</label><select id="imposter-online" className="select" value={imposterCount} onChange={e=>setImposterCount(Number(e.target.value))}>{Array.from({length:Math.min(5,maxPlayers-1)},(_,i)=>i+1).map(n=><option key={n}>{n}</option>)}</select></div>
+ <div className="field"><label htmlFor="imposter-online">IMPOSTERS</label><select id="imposter-online" className="select" value={1} disabled><option value={1}>1</option></select></div>
  <div className="actions"><button className="btn full" onClick={createRoom}>CREATE ROOM</button></div><div className="field"><label htmlFor="room-code">JOIN WITH ROOM CODE</label><input id="room-code" className="input" value={joinCode} onChange={e=>setJoinCode(e.target.value.toUpperCase())} maxLength={5} placeholder="ABCDE"/></div><button className="btn secondary full" onClick={joinRoom}>JOIN ROOM ↗</button>
  </>}
  {error&&<div className="error">{error}</div>}<div className="actions"><button className="btn ghost" onClick={reset}>Back</button></div></section>}
