@@ -76,6 +76,7 @@ export class RoomManager {
   }
  }}
  playerForSocket(socketId:string){for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer)if(current===socketId)return {code:room.code,playerId};return null;}
+ getPublicRoom(code:string){return this.public(this.get(code));}
  private promoteHost(room:Room){const next=room.players.find(p=>p.connected);if(next){room.hostPlayerId=next.id;for(const p of room.players)p.isHost=p.id===next.id;}}
  private get(code:string){this.cleanup();const room=this.rooms.get(code.trim().toUpperCase());if(!room)throw new Error("Room not found or expired.");return room;}
  private public(room:Room):PublicRoom{return {id:room.id,code:room.code,status:room.status,phase:room.phase,hostPlayerId:room.hostPlayerId,settings:{...room.settings},players:room.players.map(p=>({...p})),voteCount:Object.keys(room.votes).length};}
