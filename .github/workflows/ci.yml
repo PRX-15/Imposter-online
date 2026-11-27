@@ -1,14 +1,25 @@
 name: CI
-
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main]
+    paths:
+      - "apps/**"
+      - "packages/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.base.json"
+      - ".github/workflows/ci.yml"
   pull_request:
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: imposter-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
-    name: Typecheck, tests and build
+    name: Typecheck, tests, lint and build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
