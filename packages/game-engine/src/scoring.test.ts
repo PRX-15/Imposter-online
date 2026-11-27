@@ -16,8 +16,8 @@ describe("Android-compatible round scoring", () => {
     expect(result.points.b).toBe(2);
   });
   it("awards the perfect-civilian bonus when everyone is correct", () => {
-    const result = calculateVoteResult(players, { a: "b", b: "a", c: "b" }, ["b"]);
-    expect(result.points).toEqual({ a: 2, b: 2, c: 2 });
+    const result = calculateVoteResult(players, { a: "b", b: "c", c: "b" }, ["b"]);
+    expect(result.points).toEqual({ a: 2, b: -1, c: 2 });
   });
   it("rejects multiple imposters until scoring rules support them", () => {
     expect(() => calculateVoteResult(players, { a: "b", b: "a", c: "b" }, ["a", "b"])).toThrow(/exactly one/);
