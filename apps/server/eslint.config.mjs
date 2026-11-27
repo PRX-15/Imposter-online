@@ -1,8 +1,8 @@
-import js from "@eslint/js";
+import tseslint from "typescript-eslint";
 
-export default [
+export default tseslint.config(
+  ...tseslint.configs.recommended,
   {
-    files: ["src/**/*.{js,mjs,cjs,ts,mts,cts}"],
-    ...js.configs.recommended,
+    files: ["src/**/*.ts"],
   },
-];
+);
