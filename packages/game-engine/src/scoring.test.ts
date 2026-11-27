@@ -19,7 +19,7 @@ describe("Android-compatible round scoring", () => {
     const result = calculateVoteResult(players, { a: "b", b: "a", c: "b" }, ["b"]);
     expect(result.points).toEqual({ a: 2, b: 2, c: 2 });
   });
-  it("requires one valid vote from each player", () => {
+  it("rejects multiple imposters until scoring rules support them", () => {\n    expect(() => calculateVoteResult(players, { a: "b", b: "a", c: "b" }, ["a", "b"])).toThrow(/exactly one/);\n  });\n  it("requires one valid vote from each player", () => {
     expect(() => calculateVoteResult(players, { a: "b" }, ["b"])).toThrow(/exactly one/);
     expect(() => calculateVoteResult(players, { a: "b", b: "b", c: "b" }, ["b"])).toThrow(/self/);
   });
