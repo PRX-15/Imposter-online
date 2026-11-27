@@ -23,7 +23,7 @@ export default function HomePage(){
  const [playerId,setPlayerId]=useState(""),[sessionToken,setSessionToken]=useState(""),[privateRole,setPrivateRole]=useState<PrivateRole|null>(null);
  const [socket,setSocket]=useState<Socket|null>(null),[onlineVoted,setOnlineVoted]=useState(false),[voteProgress,setVoteProgress]=useState({voteCount:0,totalEligible:0});
  const wordChoices=useMemo(()=>category==="Random"?WORD_DATABASE:WORD_DATABASE.filter(w=>w.category===category),[category]);
- const activePlayer=players[revealIndex],activeRole=activePlayer?roles[activePlayer.id]:undefined;
+ const activePlayer=players[revealIndex],activeRole=activePlayer?roles[activePlayer.id]:undefined;\n const civilian = players.find(p=>roles[p.id]?.role==="civilian");
  const onlineHost=!!room&&playerId===room.hostPlayerId;
 
  useEffect(()=>{if(mode!=="online"||!["online-lobby","online-game"].includes(screen))return;
@@ -76,7 +76,7 @@ export default function HomePage(){
  {room.phase==="reveal"&&!role&&<div className="notice">Waiting for your private role assignment…</div>}
  {room.phase==="discussion"&&<div className="notice">Discuss clues with your group. The host will open voting when everyone is ready.</div>}
  {room.phase==="voting"&&<>{onlineVoted?<div className="notice">Your vote is locked. Waiting for the rest of the room ({voteProgress.voteCount}/{voteProgress.totalEligible}).</div>:<><p className="muted small">Choose one player. Your vote is private.</p>{room.players.filter(p=>p.id!==playerId&&!p.eliminated).map(p=><button key={p.id} className={"voteOption "+(target===p.id?"selected":"")} onClick={()=>setTarget(p.id)}>{p.name}<span>{target===p.id?"✓":"○"}</span></button>)}<button className="btn full" disabled={!target} onClick={submitOnlineVote}>SUBMIT VOTE</button></>}</>}
- {room.phase==="results"&&result&&<><p className="subtitle">{result.caught?"The imposter was caught!":"The imposter escaped!"}</p><div className="playerList">{room.players.map(p=><div className="playerRow" key={p.id}><span style={{flex:1}}>{p.name}</span><span>{result.totals[p.id]} votes</span><strong>{result.points[p.id]>0?"+":""}{result.points[p.id]} pts</strong></div>)}</div></>}
+ {room.phase==="results"&&result&&<><p className="subtitle">{result.caught?"The imposter was caught!":"The imposter escaped!"}</p><div className="notice">Secret word: <strong>{civilian?roles[civilian.id]?.word:"—"}</strong> · {civilian?roles[civilian.id]?.word_hi:""}</div><div className="playerList">{room.players.map(p=><div className="playerRow" key={p.id}><span style={{flex:1}}>{p.name}</span><span>{result.totals[p.id]} votes</span><strong>{result.points[p.id]>0?"+":""}{result.points[p.id]} pts</strong></div>)}</div></>}
  {error&&<div className="error">{error}</div>}
  {onlineHost&&<div className="actions">{room.phase==="reveal"&&<button className="btn full" onClick={()=>phase("discussion")}>START DISCUSSION</button>}{room.phase==="discussion"&&<button className="btn full" onClick={()=>phase("voting")}>START VOTING</button>}{room.phase==="results"&&<button className="btn full" onClick={()=>phase("finished")}>FINISH GAME</button>}</div>}
  <button className="btn ghost full" style={{marginTop:10}} onClick={reset}>LEAVE GAME</button></section>}
