@@ -4,7 +4,7 @@ import { calculateVoteResult } from "./scoring.js";
 const players = ["a", "b", "c"];
 describe("Android-compatible round scoring", () => {
   it("catches a unique top-voted imposter", () => {
-    const result = calculateVoteResult(players, { a: "b", b: "b", c: "b" }, ["b"]);
+    const result = calculateVoteResult(players, { a: "b", b: "c", c: "b" }, ["b"]);
     expect(result.caught).toBe(true);
     expect(result.eliminatedPlayerId).toBe("b");
     expect(result.points).toEqual({ a: 1, b: -1, c: 2 });
@@ -21,6 +21,6 @@ describe("Android-compatible round scoring", () => {
   });
   it("rejects multiple imposters until scoring rules support them", () => {\n    expect(() => calculateVoteResult(players, { a: "b", b: "a", c: "b" }, ["a", "b"])).toThrow(/exactly one/);\n  });\n  it("requires one valid vote from each player", () => {
     expect(() => calculateVoteResult(players, { a: "b" }, ["b"])).toThrow(/exactly one/);
-    expect(() => calculateVoteResult(players, { a: "b", b: "b", c: "b" }, ["b"])).toThrow(/self/);
+    expect(() => calculateVoteResult(players, { a: "b", b: "b", c: "b" }, ["b"])).toThrow(/themselves/);
   });
 });
