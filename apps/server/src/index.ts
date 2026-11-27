@@ -9,7 +9,7 @@ import { WORD_DATABASE } from "@imposter/word-database";
 import type { GamePhase, GameSettings } from "@imposter/game-engine";
 
 type SocketAck = (response: unknown) => void;
-type SocketEventHandler = (payload: unknown, ack?: SocketAck) => void;
+type SocketEventHandler<T> = (payload: T, ack?: SocketAck) => void;
 
 const app=express(),webOrigin=process.env.WEB_ORIGIN??"http://localhost:3000";
 app.use(cors({origin:webOrigin}));app.use(express.json({limit:"16kb"}));
@@ -21,7 +21,7 @@ function allowEvent(socketId:string){const now=Date.now(),current=eventWindows.g
 function fail(ack:((response:unknown)=>void)|undefined,error:unknown){ack?.({ok:false,error:error instanceof Error?error.message:"Request failed."});}
 io.use((socket,next)=>{const origin=socket.handshake.headers.origin;if(origin&&origin!==webOrigin)return next(new Error("Origin not allowed."));next();});
 io.on("connection",socket=>{
- const on=(event:string,handler:SocketEventHandler)=>socket.on(event,(payload:unknown,ack?:SocketAck)=>{if(!allowEvent(socket.id)){fail(ack,new Error("Too many requests. Slow down."));return;}handler(payload,ack);});
+ const on=<T,>(event:string,handler:SocketEventHandler<T>)=>socket.on(event,(payload:T,ack?:SocketAck)=>{if(!allowEvent(socket.id)){fail(ack,new Error("Too many requests. Slow down."));return;}handler(payload,ack);});
  on("room:create",(data:{nickname:string;settings?:GameSettings},ack)=>{
   try{const made=rooms.create(data.nickname,data.settings,socket.id);socket.join(made.roomCode);ack?.({ok:true,...made});io.to(made.roomCode).emit("room:updated",made.snapshot);}
   catch(e){fail(ack,e);}
