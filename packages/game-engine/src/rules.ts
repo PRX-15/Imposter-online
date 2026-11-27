@@ -21,8 +21,8 @@ export function validateSettings(settings: GameSettings): void {
   if (!Number.isInteger(settings.maxPlayers) || settings.maxPlayers < 3 || settings.maxPlayers > 20) {
     throw new Error("Maximum players must be between 3 and 20.");
   }
-  if (!Number.isInteger(settings.imposterCount) || settings.imposterCount < 1 || settings.imposterCount >= settings.maxPlayers) {
-    throw new Error("Imposter count must be at least 1 and less than the player limit.");
+  if (settings.imposterCount !== 1) {
+    throw new Error("The current scoring rules support exactly one imposter.");
   }
   if (!Number.isInteger(settings.discussionSeconds) || settings.discussionSeconds < 15 || settings.discussionSeconds > 3600) {
     throw new Error("Discussion duration must be between 15 and 3600 seconds.");
@@ -36,8 +36,8 @@ export function assignRoles(
   random: () => number = Math.random
 ): Record<string, PrivateRole> {
   if (players.length < 3 || players.length > 20) throw new Error("A game requires 3–20 players.");
-  if (!Number.isInteger(imposterCount) || imposterCount < 1 || imposterCount >= players.length) {
-    throw new Error("Invalid imposter count.");
+  if (imposterCount !== 1) {
+    throw new Error("The current scoring rules support exactly one imposter.");
   }
 
   const indexes = players.map((_, index) => index);
