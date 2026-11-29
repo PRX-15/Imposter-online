@@ -10,11 +10,11 @@ A mobile-first social deduction game with two play modes:
 - Next.js + React + TypeScript for the web client.
 - Shared TypeScript game engine for rules and scoring.
 - Node.js + Socket.IO for online rooms and realtime game events.
-- PostgreSQL/Supabase integration is designed for a later persistence milestone; the initial server uses in-memory rooms and clearly documents that limitation.
+- PostgreSQL/Supabase integration is designed for a later persistence milestone; the initial server uses in-memory rooms.
 
 ## Requirements
 
-- Node.js 20.11+
+- Node.js 22 (see `.node-version`)
 - npm 10+
 
 ## Run locally
@@ -30,7 +30,7 @@ The web app runs on http://localhost:3000. The realtime server runs separately:
 npm run dev:server
 ```
 
-Copy `apps/server/.env.example` to `apps/server/.env` to configure the server port and allowed web origin.
+Copy `apps/server/.env.example` to `apps/server/.env` to configure the server port and allowed web origin. Set `NEXT_PUBLIC_GAME_SERVER_URL` in `apps/web/.env.local` when the server is not running at its localhost default.
 
 ## Checks
 
@@ -53,6 +53,35 @@ npm run build
 - If every civilian votes for the imposter, each civilian gets one additional bonus point.
 - Scores persist across rounds in a match.
 
+## Deployment
+
+### Web client (Vercel)
+
+Deploy the repository root as a Next.js project. Set this environment variable in the Vercel project:
+
+- `NEXT_PUBLIC_GAME_SERVER_URL`: the public HTTPS origin of the Render web service, without a trailing slash.
+
+Redeploy the Vercel project after changing the variable. Do not set this variable to localhost in production.
+
+### Realtime server (Render)
+
+The repository includes `render.yaml` for a Node web service. It runs the compiled Socket.IO server as a long-lived process and uses `/health` for its health check.
+
+Set the Render environment variable:
+
+- `WEB_ORIGIN`: the exact public Vercel site origin, for example `https://imposter-online-nine.vercel.app` (no trailing slash).
+
+Render injects `PORT`; the server uses it automatically. Do not manually hard-code a production port. Keep the Render service root directory empty so workspace dependencies and shared packages are available.
+
+The server is not a serverless function. It must run as a Render **Web Service** so Socket.IO can maintain long-lived connections. A free instance may sleep when idle; use an always-on paid instance for reliable availability.
+
+## Current multiplayer limitations
+
+- Active rooms are held in process memory. A server restart, redeploy or instance replacement loses active rooms.
+- The reconnect token is saved by the browser for the current browser profile, but it cannot restore a room after its in-memory server state is lost.
+- Multi-instance deployment requires a shared Socket.IO adapter/store and shared room state.
+- Persistent match history, cumulative scores across server restarts, and full online rematches require a database-backed match lifecycle. PostgreSQL/Supabase is a later milestone.
+
 ## Security model
 
 In online play the server owns the game state, role assignments, secret word, vote validation, scoring, phase transitions, and timers. Public room snapshots never contain the secret word or private roles. Private role payloads are sent only to the corresponding player's socket session. Reconnect support uses a player session token distinct from the transient Socket.IO socket ID.
@@ -60,7 +89,3 @@ In online play the server owns the game state, role assignments, secret word, vo
 ## Word database
 
 The original bilingual dataset was ported without changing its entry shape or translations. It lives in `packages/word-database/src/words.ts` and exports the same conceptual fields: `word`, `word_hi`, `category`, and `category_hi`.
-
-## Deployment notes
-
-Deploy `apps/web` to a Next.js-compatible frontend host and `apps/server` to a Node host supporting long-lived WebSocket connections. Do not deploy the Socket.IO process as a serverless request handler. The first server version stores active rooms in memory; a production multi-instance deployment needs a shared adapter/store and persistent snapshots.
