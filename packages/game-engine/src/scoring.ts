@@ -4,12 +4,14 @@ export type TeamOutcome = "civilians" | "imposters" | null;
 
 export interface RoundResolution {
   vote: VoteResult;
-  eliminatedImposters: string[];
+  eliminatedPlayerId: string | null;
+  eliminatedImposter: boolean;
   remainingImposters: number;
   remainingCivilians: number;
   votingRound: number;
   maxVotingRounds: number;
   outcome: TeamOutcome;
+  needsRevote: boolean;
 }
 
 export function calculateVoteResult(
@@ -31,17 +33,12 @@ export function calculateVoteResult(
   }
   const highest = Math.max(...Object.values(totals));
   const leaders = playerIds.filter(id => totals[id] === highest);
-  const caught = leaders.length === 1 && imposterIds.includes(leaders[0]);
   const eliminatedPlayerId = leaders.length === 1 ? leaders[0] : null;
   const points: Record<string, number> = Object.fromEntries(playerIds.map(id => [id, 0]));
-  return { totals, leaders, caught, eliminatedPlayerId, points };
+  return { totals, leaders, caught: eliminatedPlayerId !== null && imposterIds.includes(eliminatedPlayerId), eliminatedPlayerId, points };
 }
 
-/**
- * Resolves one completed voting round. A first tie returns the tied candidates
- * to allow a revote; a caller can resolve a second tie as no elimination by
- * passing tieCount=1. The voting-round limit is imposters + 2.
- */
+/** Resolve one completed ballot. A tie is rerun only among tied candidates. */
 export function resolveVotingRound(
   playerIds: string[],
   votes: Record<string, string>,
@@ -52,12 +49,12 @@ export function resolveVotingRound(
   if (!Number.isInteger(votingRound) || votingRound < 1) throw new Error("Voting round must be a positive integer.");
   if (tieCount !== 0 && tieCount !== 1) throw new Error("Tie count must be zero or one.");
   const vote = calculateVoteResult(playerIds, votes, imposterIds);
-  const eliminatedImposters = vote.eliminatedPlayerId && imposterIds.includes(vote.eliminatedPlayerId)
-    ? [vote.eliminatedPlayerId]
-    : [];
-  const remainingImposters = imposterIds.length - eliminatedImposters.length;
+  const needsRevote = vote.leaders.length > 1 && tieCount === 0;
+  const eliminatedPlayerId = needsRevote ? null : vote.eliminatedPlayerId;
+  const eliminatedImposter = eliminatedPlayerId !== null && imposterIds.includes(eliminatedPlayerId);
+  const remainingImposters = imposterIds.length - Number(eliminatedImposter);
   const remainingCivilians = playerIds.length - imposterIds.length -
-    (vote.eliminatedPlayerId && !imposterIds.includes(vote.eliminatedPlayerId) ? 1 : 0);
+    Number(eliminatedPlayerId !== null && !eliminatedImposter);
   const maxVotingRounds = imposterIds.length + 2;
   const outcome: TeamOutcome = remainingImposters === 0
     ? "civilians"
@@ -66,11 +63,13 @@ export function resolveVotingRound(
       : null;
   return {
     vote,
-    eliminatedImposters,
+    eliminatedPlayerId,
+    eliminatedImposter,
     remainingImposters,
     remainingCivilians,
     votingRound,
     maxVotingRounds,
-    outcome: vote.leaders.length > 1 && tieCount === 0 ? null : outcome
+    outcome: needsRevote ? null : outcome,
+    needsRevote
   };
 }
