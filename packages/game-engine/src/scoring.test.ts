@@ -50,7 +50,7 @@ describe("round resolution", () => {
     expect(result.outcome).toBe("civilians");
   });
   it("declares imposters the winners when they reach parity", () => {
-    const result = resolveVotingRound(ids, { a: "b", b: "a", c: "a", d: "a" }, ["a", "d"], 1);
+    const result = resolveVotingRound(ids, { a: "b", b: "c", c: "b", d: "b" }, ["a", "d"], 1);
     expect(result.remainingImposters).toBe(2);
     expect(result.remainingCivilians).toBe(2);
     expect(result.outcome).toBe("imposters");
