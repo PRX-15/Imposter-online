@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
-        run: npm ci
+        run: npm install --include=dev
       - name: Typecheck
         run: npm run typecheck
       - name: Unit and server tests
