@@ -15,7 +15,7 @@ const app=express(),webOrigin=process.env.WEB_ORIGIN??"http://localhost:3000";
 app.use(cors({origin:webOrigin}));app.use(express.json({limit:"16kb"}));
 app.use(rateLimit({windowMs:60_000,limit:120,standardHeaders:true,legacyHeaders:false}));
 app.get("/health",(_req,res)=>res.json({ok:true,service:"imposter-online-server"}));
-const httpServer=createServer(app),io=new Server(httpServer,{cors:{origin:webOrigin,methods:["GET","POST"]},maxHttpBufferSize:16_384,connectionStateRecovery:{maxDisconnectionDuration:90_000}});
+const httpServer=createServer(app),io=new Server(httpServer,{cors:{origin:webOrigin,methods:["GET","POST"]},maxHttpBufferSize:16_384,connectionStateRecovery:false});
 const rooms=new RoomManager(WORD_DATABASE),eventWindows=new Map<string,{start:number;count:number}>();
 function allowEvent(socketId:string){const now=Date.now(),current=eventWindows.get(socketId);if(!current||now-current.start>10_000){eventWindows.set(socketId,{start:now,count:1});return true;}current.count++;return current.count<=35;}
 function fail(ack:((response:unknown)=>void)|undefined,error:unknown){ack?.({ok:false,error:error instanceof Error?error.message:"Request failed."});}
@@ -48,12 +48,8 @@ io.on("connection",socket=>{
    if(outcome.result){io.to(data.code.toUpperCase()).emit("game:phaseChanged",rooms.getPublicRoom(data.code));io.to(data.code.toUpperCase()).emit("game:results",outcome.result);}ack?.({ok:true});
   }catch(e){fail(ack,e);}
  });
- on("room:reconnect",(data:{code:string;playerId:string;sessionToken:string},ack)=>{
-  try{const restored=rooms.reconnect(data.code,data.playerId,data.sessionToken,socket.id);socket.join(data.code.toUpperCase());ack?.({ok:true,...restored});io.to(data.code.toUpperCase()).emit("room:updated",restored.snapshot);
-   if(restored.privateRole)socket.emit("game:roleAssigned",restored.privateRole);
-  }catch(e){fail(ack,e);}
- });
- socket.on("disconnect",()=>{eventWindows.delete(socket.id);const update=rooms.disconnect(socket.id);if(update)io.to(update.code).emit("room:updated",update.snapshot);});
+ 
+ socket.on("disconnect",()=>{eventWindows.delete(socket.id);const update=rooms.disconnect(socket.id);if(update){io.to(update.code).emit("room:updated",update.snapshot);if(update.snapshot.phase==="results"&&update.snapshot.status==="playing")io.to(update.code).emit("game:phaseChanged",update.snapshot);}});
 });
 setInterval(()=>rooms.cleanup(),60_000).unref();
 const port=Number(process.env.PORT??4000);
