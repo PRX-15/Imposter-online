@@ -1,16 +1,15 @@
 # Imposter Online
 
-A mobile-first social deduction game with two play modes:
+A mobile-first, online social-deduction game. The target experience has two online play styles: **Classic** (players discuss in person while the server manages the match) and **Text** (players discuss and vote through in-game chat).
 
-- **Local:** pass one device around; roles are revealed privately.
-- **Online:** create a private room and play from separate devices with a server-authoritative game.
+> **Development status:** The repository is undergoing a multiplayer overhaul. The full target feature set is not implemented yet. Do not treat the current deployment as a completed or production-ready game.
 
 ## Stack
 
-- Next.js + React + TypeScript for the web client.
+- Next.js, React and TypeScript for the web client.
 - Shared TypeScript game engine for rules and scoring.
-- Node.js + Socket.IO for online rooms and realtime game events.
-- PostgreSQL/Supabase integration is designed for a later persistence milestone; the initial server uses in-memory rooms.
+- Node.js, Express and Socket.IO for rooms and realtime game events.
+- In-memory room state; no persistent database is currently configured.
 
 ## Requirements
 
@@ -19,12 +18,19 @@ A mobile-first social deduction game with two play modes:
 
 ## Run locally
 
+Install workspace dependencies:
+
 ```bash
 npm install
+```
+
+Run the web client:
+
+```bash
 npm run dev
 ```
 
-The web app runs on http://localhost:3000. The realtime server runs separately:
+The web app runs at http://localhost:3000. Run the realtime server in a second terminal:
 
 ```bash
 npm run dev:server
@@ -41,51 +47,61 @@ npm run lint
 npm run build
 ```
 
-## Game rules preserved from the existing Android implementation
+GitHub Actions runs the typecheck, unit/server tests, lint and production build on pushes to `main`.
 
-- 3–20 players.
-- Normal players receive the English/Hindi word and category.
-- The imposter receives only the category and its Hindi translation.
-- Every player must submit exactly one valid vote; a player cannot vote for themselves.
-- The imposter is caught only when they are the unique highest-vote target. A tie means the imposter escapes.
-- Imposter: −1 when caught, +2 otherwise.
-- Each civilian: +1 for voting for the imposter, −1 for an incorrect vote.
-- If every civilian votes for the imposter, each civilian gets one additional bonus point.
-- Scores persist across rounds in a match.
+## Target game rules
 
-## Deployment
+The agreed target scope is:
 
-### Web client (Vercel)
+- Online-only experience; Local Mode is being removed.
+- 3–20 players per room.
+- Choose 1–4 imposters, with the maximum determined by total player count: 3–6 players: 1; 7–10: 2; 11–15: 3; 16–20: 4.
+- Imposters know who their fellow imposters are and receive the same hint. Civilians receive the secret word. Imposters must not receive the actual word.
+- English and Hindi words/categories.
+- Host controls for room settings, kicking players, and starting/advancing the game.
+- Two online modes: Classic discussion (in-person) and Text discussion/chat.
+- Optional discussion and voting timers. Timed phases should advance automatically; untimed phases are advanced manually by the host.
+- Anonymous voting is configurable. A tied vote is repeated among the tied candidates; a second tie causes no elimination.
+- Disconnected players are removed immediately. They do not regain their old place or role by reconnecting; they must join again as a new player.
+- Match scores should accumulate across rematches in the same room.
 
-Deploy the repository root as a Next.js project. Set this environment variable in the Vercel project:
+These are target requirements, not a claim that every item is already implemented. See the current source and CI status before relying on any individual feature.
+
+## Deployment (free tiers only)
+
+The project is intended to use the free plans only. Do not upgrade, add paid resources, or configure paid infrastructure.
+
+### Web client (Vercel Hobby / Free)
+
+Deploy the repository root as a Next.js project. Configure:
 
 - `NEXT_PUBLIC_GAME_SERVER_URL`: the public HTTPS origin of the Render web service, without a trailing slash.
 
-Redeploy the Vercel project after changing the variable. Do not set this variable to localhost in production.
+Redeploy after changing environment variables. Do not use localhost in production.
 
-### Realtime server (Render)
+### Realtime server (Render Free Web Service)
 
 The repository includes `render.yaml` for a Node web service. It runs the compiled Socket.IO server as a long-lived process and uses `/health` for its health check.
 
-Set the Render environment variable:
+Configure:
 
-- `WEB_ORIGIN`: the exact public Vercel site origin, for example `https://imposter-online-nine.vercel.app` (no trailing slash).
+- `WEB_ORIGIN`: the exact public Vercel site origin, without a trailing slash.
 
-Render injects `PORT`; the server uses it automatically. Do not manually hard-code a production port. Keep the Render service root directory empty so workspace dependencies and shared packages are available.
+Render injects `PORT`; the server uses it automatically. Keep the service root directory empty so workspace dependencies and shared packages are available.
 
-The server is not a serverless function. It must run as a Render **Web Service** so Socket.IO can maintain long-lived connections. A free instance may sleep when idle; use an always-on paid instance for reliable availability.
+The server must run as a Render Web Service, not a serverless function, for Socket.IO connections. The Free instance may spin down while idle and may have cold-start delay. This is an inherent availability limitation of the selected free tier; the application must not assume always-on service.
 
-## Current multiplayer limitations
+## Current technical limitations
 
-- Active rooms are held in process memory. A server restart, redeploy or instance replacement loses active rooms.
-- The reconnect token is saved by the browser for the current browser profile, but it cannot restore a room after its in-memory server state is lost.
-- Multi-instance deployment requires a shared Socket.IO adapter/store and shared room state.
-- Persistent match history, cumulative scores across server restarts, and full online rematches require a database-backed match lifecycle. PostgreSQL/Supabase is a later milestone.
+- Active rooms are stored in server process memory. A server restart, redeploy or instance replacement loses active rooms.
+- Multiple server instances are not supported by the current in-memory room manager; scaling horizontally requires shared room state and a Socket.IO adapter.
+- Persistent room history and cumulative scores across server restarts require a database. No paid database or paid hosting is part of the current plan.
+- Free hosting is suitable for development and low-volume testing, not a guarantee of uninterrupted availability or production-grade uptime.
 
-## Security model
+## Security notes
 
-In online play the server owns the game state, role assignments, secret word, vote validation, scoring, phase transitions, and timers. Public room snapshots never contain the secret word or private roles. Private role payloads are sent only to the corresponding player's socket session. Reconnect support uses a player session token distinct from the transient Socket.IO socket ID.
+The server is intended to own room membership, roles, the secret word, vote validation, scoring and phase transitions. Public room snapshots must not disclose the secret word or private roles. Private role data must be delivered only to the relevant player's socket. The current implementation should be reviewed against each of these requirements as the overhaul progresses.
 
 ## Word database
 
-The original bilingual dataset was ported without changing its entry shape or translations. It lives in `packages/word-database/src/words.ts` and exports the same conceptual fields: `word`, `word_hi`, `category`, and `category_hi`.
+The bilingual word database lives in `packages/word-database/src/words.ts`. Entries retain the fields `word`, `word_hi`, `category` and `category_hi`.
