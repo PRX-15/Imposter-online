@@ -33,7 +33,6 @@ export default function HomePage(){
   let cancelled=false;
   const client=io(API_URL,{transports:["websocket","polling"],autoConnect:false});
   setSocket(client);
-  const saved = readSavedSession();
   client.on("connect_error",()=>setError("Could not connect to the game server. Check the server URL and try again."));
   client.on("room:updated",(snapshot:PublicRoom)=>setRoom(snapshot));
   client.on("game:started",(snapshot:PublicRoom)=>{setRoom(snapshot);setScreen("online-game");});
@@ -41,36 +40,13 @@ export default function HomePage(){
   client.on("game:phaseChanged",(snapshot:PublicRoom)=>{setRoom(snapshot);setOnlineVoted(false);});
   client.on("game:votingProgress",(progress:{voteCount:number;totalEligible:number})=>setVoteProgress(progress));
   client.on("game:results",(outcome:ReturnType<typeof calculateVoteResult>)=>setResult(outcome));
-  client.on("connect",async()=>{
-   if(!saved||cancelled)return;
-   try {
-    const restored=await emitWithSocket<{snapshot:PublicRoom;privateRole:PrivateRole|null}>(client,"room:reconnect",{code:saved.code,playerId:saved.playerId,sessionToken:saved.sessionToken});
-    if(cancelled)return;
-    if(!restored.ok)throw new Error(restored.error??"Saved session expired.");
-    setNickname(saved.nickname);setRoom(restored.snapshot);setPlayerId(saved.playerId);setPrivateRole(restored.privateRole??null);
-    setScreen(restored.snapshot.status==="lobby"?"online-lobby":"online-game");
-    setError("");
-   } catch {
-    clearSavedSession();
-    setError("Your previous room is no longer available. Create or join a room to continue.");
-   }
-  });
   client.connect();
   return()=>{cancelled=true;client.disconnect();setSocket(null);};
  },[mode]);
 
- function readSavedSession():SavedOnlineSession|null {
-  try {
-   const raw=window.localStorage.getItem(SESSION_STORAGE_KEY);
-   if(!raw)return null;
-   const parsed=JSON.parse(raw) as SavedOnlineSession;
-   if(!parsed.code||!parsed.playerId||!parsed.sessionToken||!parsed.nickname)return null;
-   return parsed;
-  } catch {return null;}
- }
  function saveSession(session:SavedOnlineSession){
   try {window.localStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify(session));}
-  catch {setError("Browser storage is unavailable. Reconnect after refresh may not work on this device.");}
+  catch {setError("Browser storage is unavailable.");}
  }
  function clearSavedSession(){
   try {window.localStorage.removeItem(SESSION_STORAGE_KEY);} catch {}
