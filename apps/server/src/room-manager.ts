@@ -9,7 +9,7 @@ interface Room {
 }
 export interface PublicRoom {id:string;code:string;status:Room["status"];phase:GamePhase;hostPlayerId:string;settings:GameSettings;players:Player[];voteCount:number;}
 const CHARS="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const ROOM_TTL_MS=3*60*60*1000, RECONNECT_GRACE_MS=90_000;
+const ROOM_TTL_MS=3*60*60*1000;
 export class RoomManager {
  private rooms=new Map<string,Room>();
  constructor(private words:WordEntry[],private now=()=>Date.now()){}
@@ -63,18 +63,27 @@ export class RoomManager {
  }
  disconnect(socketId:string){
   for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer){
-   if(current!==socketId)continue;room.socketByPlayer.delete(playerId);room.disconnectedAt.set(playerId,this.now());
-   const player=room.players.find(p=>p.id===playerId);if(player)player.connected=false;
+   if(current!==socketId)continue;room.socketByPlayer.delete(playerId);
+   room.disconnectedAt.delete(playerId);
+   room.tokenHashes.delete(playerId);
+   room.players=room.players.filter(p=>p.id!==playerId);
+   delete room.roles[playerId];
+   delete room.votes[playerId];
+   for(const [voter,target] of Object.entries(room.votes))if(target===playerId)delete room.votes[voter];
    if(playerId===room.hostPlayerId)this.promoteHost(room);
+   if(room.status==="playing"&&room.phase==="voting") {
+    const eligible=room.players.filter(p=>p.connected&&!p.eliminated).map(p=>p.id);
+    if(eligible.length>=2&&eligible.every(id=>Object.hasOwn(room.votes,id))) {
+     const imposters=Object.entries(room.roles).filter(([,role])=>role.role==="imposter").map(([id])=>id);
+     room.result=calculateVoteResult(eligible,room.votes,imposters);
+     room.phase="results";
+     if(room.result.eliminatedPlayerId){const eliminated=room.players.find(p=>p.id===room.result!.eliminatedPlayerId);if(eliminated)eliminated.eliminated=true;}
+    } else if(eligible.length<2) { room.phase="results"; room.result=null; }
+   }
    return {code:room.code,snapshot:this.public(room)};
   }return null;
  }
- cleanup(){const now=this.now();for(const [code,room] of this.rooms){
-  if(room.expiresAt<=now){this.rooms.delete(code);continue;}
-  for(const [playerId,at] of room.disconnectedAt){if(now-at<RECONNECT_GRACE_MS||playerId===room.hostPlayerId)continue;
-    const player=room.players.find(p=>p.id===playerId);if(player&&room.status==="lobby"){room.players=room.players.filter(p=>p.id!==playerId);room.tokenHashes.delete(playerId);room.disconnectedAt.delete(playerId);}
-  }
- }}
+ cleanup(){const now=this.now();for(const [code,room] of this.rooms)if(room.expiresAt<=now)this.rooms.delete(code);}
  playerForSocket(socketId:string){for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer)if(current===socketId)return {code:room.code,playerId};return null;}
  getPublicRoom(code:string){return this.public(this.get(code));}
  private promoteHost(room:Room){const next=room.players.find(p=>p.connected);if(next){room.hostPlayerId=next.id;for(const p of room.players)p.isHost=p.id===next.id;}}
