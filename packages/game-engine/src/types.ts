@@ -1,4 +1,4 @@
-export type GameMode = "local" | "online";
+export type GameMode = "classic" | "text";
 
 export type GamePhase =
   | "lobby"
@@ -23,6 +23,8 @@ export interface WordEntry {
   word_hi: string;
   category: string;
   category_hi: string;
+  hint?: string;
+  hint_hi?: string;
 }
 
 export interface GameSettings {
@@ -30,12 +32,17 @@ export interface GameSettings {
   imposterCount: number;
   discussionSeconds: number;
   allowLateJoin: boolean;
+  mode?: GameMode;
+  anonymousVoting?: boolean;
+  votingSeconds?: number;
 }
 
 export interface PrivateRole {
   role: PlayerRole;
   word: string | null;
   word_hi: string | null;
+  hint?: string | null;
+  hint_hi?: string | null;
   category: string;
   category_hi: string;
 }
@@ -52,5 +59,18 @@ export const DEFAULT_SETTINGS: GameSettings = {
   maxPlayers: 20,
   imposterCount: 1,
   discussionSeconds: 180,
-  allowLateJoin: false
+  allowLateJoin: false,
+  mode: "classic",
+  anonymousVoting: false,
+  votingSeconds: 120
 };
+
+export function imposterLimitForPlayers(playerCount: number): number {
+  if (!Number.isInteger(playerCount) || playerCount < 3 || playerCount > 20) {
+    throw new Error("A game requires 3–20 players.");
+  }
+  if (playerCount <= 6) return 1;
+  if (playerCount <= 10) return 2;
+  if (playerCount <= 15) return 3;
+  return 4;
+}

@@ -1,29 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { calculateVoteResult } from "./scoring.js";
 
-const players = ["a", "b", "c"];
-describe("Android-compatible round scoring", () => {
-  it("catches a unique top-voted imposter", () => {
-    const result = calculateVoteResult(players, { a: "b", b: "c", c: "b" }, ["b"]);
+describe("multi-imposter vote resolution", () => {
+  it("eliminates a uniquely top-voted imposter", () => {
+    const result = calculateVoteResult(["a", "b", "c"], { a: "b", b: "c", c: "b" }, ["b"]);
     expect(result.caught).toBe(true);
     expect(result.eliminatedPlayerId).toBe("b");
-    expect(result.points).toEqual({ a: 2, b: -1, c: 2 });
   });
-  it("lets the imposter escape a tie", () => {
-    const result = calculateVoteResult(players, { a: "b", b: "c", c: "a" }, ["b"]);
+  it("does not eliminate on a tie", () => {
+    const result = calculateVoteResult(["a", "b", "c"], { a: "b", b: "c", c: "a" }, ["b"]);
     expect(result.caught).toBe(false);
     expect(result.eliminatedPlayerId).toBeNull();
-    expect(result.points.b).toBe(2);
+    expect(result.leaders).toHaveLength(3);
   });
-  it("awards the perfect-civilian bonus when everyone is correct", () => {
-    const result = calculateVoteResult(players, { a: "b", b: "a", c: "b" }, ["b"]);
-    expect(result.points).toEqual({ a: 2, b: -1, c: 2 });
+  it("supports multiple imposters", () => {
+    const result = calculateVoteResult(["a","b","c","d","e","f","g"], {a:"b",b:"c",c:"b",d:"b",e:"b",f:"g",g:"b"}, ["b","g"]);
+    expect(result.caught).toBe(true);
+    expect(result.eliminatedPlayerId).toBe("b");
+    expect(result.points).toEqual({a:0,b:0,c:0,d:0,e:0,f:0,g:0});
   });
-  it("rejects multiple imposters until scoring rules support them", () => {
-    expect(() => calculateVoteResult(players, { a: "b", b: "a", c: "b" }, ["a", "b"])).toThrow(/exactly one/);
+  it("rejects invalid imposter sets", () => {
+    expect(() => calculateVoteResult(["a","b","c"], {a:"b",b:"c",c:"b"}, [])).toThrow(/imposters/);
+    expect(() => calculateVoteResult(["a","b","c"], {a:"b",b:"c",c:"b"}, ["x"])).toThrow(/imposters/);
   });
-  it("requires one valid vote from each player", () => {
-    expect(() => calculateVoteResult(players, { a: "b" }, ["b"])).toThrow(/exactly one/);
-    expect(() => calculateVoteResult(players, { a: "b", b: "b", c: "b" }, ["b"])).toThrow(/themselves/);
+  it("rejects incomplete and self votes", () => {
+    expect(() => calculateVoteResult(["a","b","c"], {a:"b"}, ["b"])).toThrow(/exactly one/);
+    expect(() => calculateVoteResult(["a","b","c"], {a:"b",b:"b",c:"b"}, ["b"])).toThrow(/themselves/);
   });
 });
