@@ -15,7 +15,7 @@ const app=express(),webOrigin=process.env.WEB_ORIGIN??"http://localhost:3000";
 app.use(cors({origin:webOrigin}));app.use(express.json({limit:"16kb"}));
 app.use(rateLimit({windowMs:60_000,limit:120,standardHeaders:true,legacyHeaders:false}));
 app.get("/health",(_req,res)=>res.json({ok:true,service:"imposter-online-server"}));
-const httpServer=createServer(app),io=new Server(httpServer,{cors:{origin:webOrigin,methods:["GET","POST"]},maxHttpBufferSize:16_384,connectionStateRecovery:false});
+const httpServer=createServer(app),io=new Server(httpServer,{cors:{origin:webOrigin,methods:["GET","POST"]},maxHttpBufferSize:16_384});
 const rooms=new RoomManager(WORD_DATABASE),eventWindows=new Map<string,{start:number;count:number}>();
 function allowEvent(socketId:string){const now=Date.now(),current=eventWindows.get(socketId);if(!current||now-current.start>10_000){eventWindows.set(socketId,{start:now,count:1});return true;}current.count++;return current.count<=35;}
 function fail(ack:((response:unknown)=>void)|undefined,error:unknown){ack?.({ok:false,error:error instanceof Error?error.message:"Request failed."});}
