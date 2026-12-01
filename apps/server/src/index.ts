@@ -57,7 +57,7 @@ io.on("connection",socket=>{
  on("game:vote",(data:{code:string;voterId:string;targetId:string},ack)=>{
   try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.voterId)throw new Error("Player session does not match socket.");
    const outcome=rooms.vote(data.code,data.voterId,data.targetId);io.to(data.code.toUpperCase()).emit("game:votingProgress",{voteCount:outcome.voteCount,totalEligible:outcome.totalEligible});
-   if(outcome.result){io.to(data.code.toUpperCase()).emit("game:phaseChanged",rooms.getPublicRoom(data.code));io.to(data.code.toUpperCase()).emit("game:results",outcome.result);}ack?.({ok:true});
+   io.to(data.code.toUpperCase()).emit("game:phaseChanged",outcome.snapshot);if(outcome.result){io.to(data.code.toUpperCase()).emit("game:results",outcome.result);}if(outcome.needsRevote){io.to(data.code.toUpperCase()).emit("game:revote",{candidates:outcome.tieCandidates});}ack?.({ok:true,snapshot:outcome.snapshot,needsRevote:outcome.needsRevote});
   }catch(e){fail(ack,e);}
  });
  
