@@ -36,6 +36,7 @@ export class RoomManager {
   if(room.phase==="voting"&&next==="results"){
    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
    if(eligible.length<3)throw new Error("At least three eligible players are required to resolve voting.");
+   if(!eligible.every(id=>Object.hasOwn(room.votes,id)))throw new Error("Voting cannot end until every eligible player has voted.");
    if(eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
    else {
     const totals:Record<string,number>=Object.fromEntries(eligible.map(id=>[id,0]));
