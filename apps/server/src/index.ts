@@ -58,7 +58,7 @@ io.on("connection",socket=>{
   catch(e){fail(ack,e);}
  });
  on("room:kick",(data:{code:string;playerId:string;targetPlayerId:string},ack)=>{
-  try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");const kicked=rooms.kick(data.code,data.playerId,data.targetPlayerId);if(kicked.targetSocket){const target=io.sockets.sockets.get(kicked.targetSocket);target?.emit("room:kicked",{code:data.code.toUpperCase()});target?.leave(data.code.toUpperCase());target?.disconnect(true);}io.to(data.code.toUpperCase()).emit("room:updated",kicked.snapshot);ack?.({ok:true,snapshot:kicked.snapshot});}
+  try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");const kicked=rooms.kick(data.code,data.playerId,data.targetPlayerId);if(kicked.targetSocket){const target=io.sockets.sockets.get(kicked.targetSocket);target?.emit("room:kicked",{code:data.code.toUpperCase()});target?.leave(data.code.toUpperCase());target?.disconnect(true);}io.to(data.code.toUpperCase()).emit("room:updated",kicked.snapshot);if(kicked.snapshot.phase==="results"||kicked.snapshot.status==="finished"||kicked.snapshot.phase==="lobby"){if(kicked.snapshot.phase==="results"||kicked.snapshot.status==="finished"){io.to(data.code.toUpperCase()).emit("game:phaseChanged",kicked.snapshot);const result=rooms.resultForPublic(data.code);if(result)io.to(data.code.toUpperCase()).emit("game:results",result);}else io.to(data.code.toUpperCase()).emit("game:phaseChanged",kicked.snapshot);}ack?.({ok:true,snapshot:kicked.snapshot});}
   catch(e){fail(ack,e);}
  });
  on("chat:send",(data:{code:string;playerId:string;message:string},ack)=>{
@@ -94,7 +94,7 @@ io.on("connection",socket=>{
   }catch(e){fail(ack,e);}
  });
  
- socket.on("disconnect",()=>{eventWindows.delete(socket.id);const update=rooms.disconnect(socket.id);if(update){if(update.snapshot.status==="finished"||update.snapshot.phase==="results")clearPhaseTimer(update.code);else if(update.snapshot.phase==="voting"&&update.snapshot.voteCount===0)armPhaseTimer(update.code,update.snapshot);io.to(update.code).emit("room:updated",update.snapshot);if(update.snapshot.phase==="results"||update.snapshot.status==="finished"){io.to(update.code).emit("game:phaseChanged",update.snapshot);const result=rooms.resultForPublic(update.code);if(result)io.to(update.code).emit("game:results",result);}}});
+ socket.on("disconnect",()=>{eventWindows.delete(socket.id);const update=rooms.disconnect(socket.id);if(update){if(update.snapshot.status==="finished"||update.snapshot.phase==="results"||update.snapshot.phase==="lobby")clearPhaseTimer(update.code);else if(update.snapshot.phase==="voting"&&update.snapshot.voteCount===0)armPhaseTimer(update.code,update.snapshot);io.to(update.code).emit("room:updated",update.snapshot);if(update.snapshot.phase==="results"||update.snapshot.status==="finished"||update.snapshot.phase==="lobby"){io.to(update.code).emit("game:phaseChanged",update.snapshot);if(update.snapshot.phase==="results"||update.snapshot.status==="finished"){const result=rooms.resultForPublic(update.code);if(result)io.to(update.code).emit("game:results",result);}}}});
 });
 setInterval(()=>rooms.cleanup(),60_000).unref();
 const port=Number(process.env.PORT??4000);
