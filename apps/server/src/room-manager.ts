@@ -73,7 +73,7 @@ export class RoomManager {
    return this.public(room);
   }
 
-  if(room.phase==="discussion"&&next==="voting"){
+  if(next==="voting"){
    room.votes={};
    if(room.votingRound===0)room.votingRound=1;
    room.phase="voting";
