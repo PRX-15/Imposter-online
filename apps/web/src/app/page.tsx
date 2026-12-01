@@ -40,7 +40,7 @@ export default function HomePage(){
   client.on("room:updated",(snapshot:Room)=>setRoom(snapshot));
   client.on("game:started",(snapshot:Room)=>{setRoom(snapshot);setScreen("game");});
   client.on("game:roleAssigned",(role:PrivateRole)=>setPrivateRole(role));
-  client.on("game:phaseChanged",(snapshot:Room)=>{setRoom(snapshot);setHasVoted(false);setTarget("");if(snapshot.phase!=="results"&&snapshot.phase!=="finished")setResult(null);if(snapshot.phase==="results"||snapshot.phase==="finished")setRevoteCandidates([]);if(snapshot.phase==="reveal"){setPrivateRole(null);setChat([]);}if(snapshot.phase==="lobby")setScreen("lobby");if(snapshot.phase==="discussion")setRevoteCandidates([]);});
+  client.on("game:phaseChanged",(snapshot:Room)=>{setRoom(snapshot);setHasVoted(false);setTarget("");if(snapshot.phase!=="results"&&snapshot.phase!=="finished")setResult(null);if(snapshot.phase==="results"||snapshot.phase==="finished")setRevoteCandidates([]);if(snapshot.phase==="reveal"){setPrivateRole(null);setChat([]);}if(snapshot.phase==="lobby"){setScreen("lobby");setPrivateRole(null);setResult(null);setChat([]);setMessage("");setRevoteCandidates([]);setServerDeadline(null);}if(snapshot.phase==="discussion"){setRevoteCandidates([]);setMessage("");}});
   client.on("game:results",(vote:VoteResult)=>setResult(vote));
   client.on("game:timer",(timer:{phase:GamePhase;deadline:number})=>setServerDeadline(timer.deadline));
   client.on("game:phaseChanged",()=>setServerDeadline(null));
