@@ -73,14 +73,7 @@ export class RoomManager {
    return this.public(room);
   }
 
-  if(next==="voting"){
-   room.votes={};
-   if(room.votingRound===0)room.votingRound=1;
-   room.phase="voting";
-   return this.public(room);
-  }
-
-  if(next==="results"){
+  if(room.phase==="voting"&&next==="results"){
    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
    if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id))){
     this.resolveCurrentBallot(room,eligible);
