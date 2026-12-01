@@ -7,13 +7,13 @@ export class RoomManager {
  private rooms=new Map<string,Room>();
  constructor(private words:WordEntry[],private now=()=>Date.now()){}
  create(nickname:string,settings:GameSettings=DEFAULT_SETTINGS,socketId:string){
-  validateSettings(settings);const name=this.nickname(nickname),code=this.code(),id=randomUUID(),playerId=randomUUID(),now=this.now();
+  validateSettings(settings);if([...this.rooms.values()].some(room=>room.socketByPlayer.has(socketId)))throw new Error("Socket already belongs to a room.");const name=this.nickname(nickname),code=this.code(),id=randomUUID(),playerId=randomUUID(),now=this.now();
   const player:Player={id:playerId,name,connected:true,isHost:true,eliminated:false};
   const room:Room={id,code,status:"lobby",phase:"lobby",hostPlayerId:playerId,settings:{...settings},players:[player],socketByPlayer:new Map([[playerId,socketId]]),roles:{},word:null,votes:{},result:null,votingRound:0,tieCount:0,pendingTieCandidates:[],matchScores:{},outcome:null,remainingImposters:0,createdAt:now,expiresAt:now+ROOM_TTL_MS};
   this.rooms.set(code,room);return {roomId:id,roomCode:code,playerId,snapshot:this.public(room)};
  }
  join(codeInput:string,nickname:string,socketId:string){
-  const room=this.get(codeInput);if(room.status!=="lobby")throw new Error("Game already started.");if(room.players.length>=room.settings.maxPlayers)throw new Error("Room is full.");
+  const room=this.get(codeInput);if([...this.rooms.values()].some(existing=>existing.socketByPlayer.has(socketId)))throw new Error("Socket already belongs to a room.");if(room.status!=="lobby")throw new Error("Game already started.");if(room.players.length>=room.settings.maxPlayers)throw new Error("Room is full.");
   const name=this.nickname(nickname);if(room.players.some(p=>p.name.toLowerCase()===name.toLowerCase()))throw new Error("Nickname already taken.");
   const playerId=randomUUID();room.players.push({id:playerId,name,connected:true,isHost:false,eliminated:false});room.socketByPlayer.set(playerId,socketId);
   return {playerId,snapshot:this.public(room)};
