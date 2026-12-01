@@ -16,6 +16,17 @@ describe("room manager",()=>{
  it("removes disconnected players immediately and invalidates reconnect",()=>{const {m,code,joined}=setup();const player=joined[3];m.disconnect("s3");expect(m.getPublicRoom(code).players.map(p=>p.id)).not.toContain(player.playerId);expect(()=>m.reconnect(code,player.playerId,player.sessionToken,"new")).toThrow(/token/);});
  it("uses the engine's tie rule and restricts the revote to tied candidates",()=>{const {m,code,ids}=setup(4);m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[0]);m.vote(code,ids[2],ids[3]);const tie=m.vote(code,ids[3],ids[2]);expect(tie.needsRevote).toBe(true);expect(tie.tieCandidates).toHaveLength(4);expect(tie.snapshot.phase).toBe("voting");expect(tie.snapshot.voteCount).toBe(0);});
  it("ends the match when the last imposter is eliminated",()=>{const {m,code,ids}=setup(4);const imposter=ids.find(id=>m.role(code,id).role==="imposter")!,civilians=ids.filter(id=>id!==imposter);m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);m.vote(code,imposter,civilians[0]);const result=m.vote(code,civilians[2],imposter);expect(result.snapshot.outcome).toBe("civilians");expect(result.snapshot.status).toBe("finished");});
+ it("treats an incomplete timed-out ballot as abstentions without inventing votes",()=>{
+  const {m,code,ids}=setup(4);
+  m.vote(code,ids[0],ids[1]);
+  const snapshot=m.transitionAutomatically(code,"results");
+  expect(snapshot.phase).toBe("results");
+  expect(snapshot.voteCount).toBe(1);
+  const result=m.resultForPublic(code);
+  expect(result?.totals).toEqual({[ids[0]]:0,[ids[1]]:1,[ids[2]]:0,[ids[3]]:0});
+  expect(result?.eliminatedPlayerId).toBeNull();
+  expect(result?.points).toEqual({[ids[0]]:0,[ids[1]]:0,[ids[2]]:0,[ids[3]]:0});
+ });
  it("promotes the oldest remaining player when host disconnects",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1"),b=m.join(r.roomCode,"Guest","s2");m.join(r.roomCode,"Third","s3");expect(m.disconnect("s1")?.snapshot.hostPlayerId).toBe(b.playerId);});
  it("expires idle rooms",()=>{let now=1000;const m=new RoomManager(words,()=>now),r=m.create("Host",undefined,"s1");now+=3*60*60*1000+1;expect(()=>m.getPublicRoom(r.roomCode)).toThrow(/expired/);});
  it("allows host settings updates in lobby and rejects unauthorized or unsafe changes",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s0"),guest=m.join(r.roomCode,"Guest","s1");const settings={...r.snapshot.settings,maxPlayers:12,discussionSeconds:240};expect(m.updateSettings(r.roomCode,r.playerId,settings).settings).toEqual(settings);expect(()=>m.updateSettings(r.roomCode,guest.playerId,settings)).toThrow(/Only the host/);expect(()=>m.updateSettings(r.roomCode,r.playerId,{...settings,maxPlayers:3})).toThrow(/capacity/);});
