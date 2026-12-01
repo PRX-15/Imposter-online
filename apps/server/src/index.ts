@@ -27,6 +27,8 @@ function armPhaseTimer(code:string,snapshot:{phase:GamePhase;settings:GameSettin
   phaseTimers.delete(code);phaseDeadlines.delete(code);
   try{
    const next=snapshot.phase==="discussion"?"voting":"results";
+   const current=rooms.getPublicRoom(code);
+   if(current.phase!==snapshot.phase||current.votingRound!==snapshot.votingRound||current.tieCount!==snapshot.tieCount)return;
    const updated=rooms.transitionAutomatically(code,next);
    io.to(code).emit("game:phaseChanged",updated);
    if(updated.phase==="results"||updated.phase==="finished"){
