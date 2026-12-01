@@ -5,7 +5,7 @@ import {DEFAULT_SETTINGS,imposterLimitForPlayers,type GamePhase,type GameSetting
 type Room={id:string;code:string;status:"lobby"|"playing"|"finished";phase:GamePhase;hostPlayerId:string;settings:GameSettings;players:Player[];voteCount:number;votingRound:number;tieCount:number;pendingTieCandidates:string[];matchScores:Record<string,number>;outcome:"civilians"|"imposters"|null;remainingImposters:number};
 type Ack<T=unknown>={ok:boolean;error?:string}&T;
 type ChatEntry={playerId:string;name:string;message:string;at:number};
-type Session={code:string;playerId:string;sessionToken:string;nickname:string};
+type SavedPreferences={nickname:string};
 const API_URL=process.env.NEXT_PUBLIC_GAME_SERVER_URL??"http://localhost:4000";
 const SESSION_KEY="imposter-online-session";
 const DEFAULTS:GameSettings={...DEFAULT_SETTINGS,mode:"classic",anonymousVoting:true,discussionSeconds:180,votingSeconds:120,allowLateJoin:false};
@@ -41,7 +41,7 @@ export default function HomePage(){
   client.on("chat:message",(entry:ChatEntry)=>setChat(list=>[...list,entry].slice(-100)));
   client.on("room:kicked",()=>{setRoom(null);setScreen("home");setError("You were removed from this room by the host.");});
   client.connect();
-  try{const saved=window.localStorage.getItem(SESSION_KEY);if(saved){const old=JSON.parse(saved) as Session;setNickname(old.nickname);}}
+  try{const saved=window.localStorage.getItem(SESSION_KEY);if(saved){const old=JSON.parse(saved) as SavedPreferences;setNickname(old.nickname);}}
   catch{window.localStorage.removeItem(SESSION_KEY);}
   return()=>{client.disconnect();};
  },[]);
@@ -53,10 +53,10 @@ export default function HomePage(){
   const update=()=>setTimeLeft(Math.max(0,Math.ceil((serverDeadline-Date.now())/1000)));
   update();const timer=window.setInterval(update,500);return()=>window.clearInterval(timer);
  },[room?.phase,room?.votingRound,room?.tieCount,room?.settings.discussionSeconds,room?.settings.votingSeconds,serverDeadline]);
- function storeSession(value:Session){window.localStorage.setItem(SESSION_KEY,JSON.stringify(value));}
+ function storeNickname(){window.localStorage.setItem(SESSION_KEY,JSON.stringify({nickname:nickname.trim()} satisfies SavedPreferences));}
  function emit<T>(event:string,payload:unknown):Promise<Ack<T>>{return new Promise(resolve=>{if(!socket?.connected){resolve({ok:false,error:"Not connected to server."} as Ack<T>);return;}socket.emit(event,payload,(response:Ack<T>)=>resolve(response));});}
- async function createRoom(){try{if(!nickname.trim())throw new Error("Enter your nickname.");const settings={...DEFAULTS,maxPlayers:capacity,imposterCount:imposters,mode,discussionSeconds,votingSeconds,anonymousVoting};const r=await emit<{roomCode:string;playerId:string;sessionToken:string;snapshot:Room}>("room:create",{nickname,settings});if(!r.ok)throw new Error(r.error??"Room creation failed.");storeSession({code:r.roomCode,playerId:r.playerId,sessionToken:r.sessionToken,nickname:nickname.trim()});setPlayerId(r.playerId);setRoom(r.snapshot);setError("");setScreen("lobby");}catch(e){setError(e instanceof Error?e.message:"Room creation failed.");}}
- async function joinRoom(){try{if(!nickname.trim()||!joinCode.trim())throw new Error("Enter nickname and room code.");const r=await emit<{playerId:string;sessionToken:string;snapshot:Room}>("room:join",{nickname,code:joinCode});if(!r.ok)throw new Error(r.error??"Could not join room.");storeSession({code:joinCode.trim().toUpperCase(),playerId:r.playerId,sessionToken:r.sessionToken,nickname:nickname.trim()});setPlayerId(r.playerId);setRoom(r.snapshot);setError("");setScreen("lobby");}catch(e){setError(e instanceof Error?e.message:"Could not join room.");}}
+ async function createRoom(){try{if(!nickname.trim())throw new Error("Enter your nickname.");const settings={...DEFAULTS,maxPlayers:capacity,imposterCount:imposters,mode,discussionSeconds,votingSeconds,anonymousVoting};const r=await emit<{roomCode:string;playerId:string;snapshot:Room}>("room:create",{nickname,settings});if(!r.ok)throw new Error(r.error??"Room creation failed.");storeNickname();setPlayerId(r.playerId);setRoom(r.snapshot);setError("");setScreen("lobby");}catch(e){setError(e instanceof Error?e.message:"Room creation failed.");}}
+ async function joinRoom(){try{if(!nickname.trim()||!joinCode.trim())throw new Error("Enter nickname and room code.");const r=await emit<{playerId:string;snapshot:Room}>("room:join",{nickname,code:joinCode});if(!r.ok)throw new Error(r.error??"Could not join room.");storeNickname();setPlayerId(r.playerId);setRoom(r.snapshot);setError("");setScreen("lobby");}catch(e){setError(e instanceof Error?e.message:"Could not join room.");}}
  async function phase(next:GamePhase){if(!room)return;const r=await emit<{snapshot:Room}>("game:phase",{code:room.code,playerId,phase:next});if(!r.ok)setError(r.error??"Phase transition failed.");else{setRoom(r.snapshot);if(next==="discussion"){setResult(null);setHasVoted(false);setTarget("");setRevoteCandidates([]);setServerDeadline(null);}if(next==="lobby"){setScreen("lobby");setPrivateRole(null);setResult(null);setChat([]);setHasVoted(false);setTarget("");setServerDeadline(null);}if(next==="reveal"){setResult(null);const role=await emit<{role:PrivateRole}>("game:role",{code:room.code,playerId});if(role.ok&&role.role)setPrivateRole(role.role);}}}
  async function start(){if(!room)return;const r=await emit<{snapshot:Room}>("game:start",{code:room.code,playerId});if(!r.ok)setError(r.error??"Could not start.");else{setRoom(r.snapshot);setPrivateRole(null);setResult(null);setHasVoted(false);setTarget("");setChat([]);setRevoteCandidates([]);setServerDeadline(null);setScreen("game");}}
  async function vote(){if(!room||!target)return;const r=await emit("game:vote",{code:room.code,voterId:playerId,targetId:target});if(!r.ok)setError(r.error??"Vote rejected.");else{setHasVoted(true);setTarget("");}}
