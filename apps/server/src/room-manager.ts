@@ -58,6 +58,13 @@ export class RoomManager {
    room.votes={};
    if(room.votingRound===0)room.votingRound=1;
   }
+  if(next==="reveal"&&room.status==="finished"){
+   if(!room.word)throw new Error("The match has no assigned word.");
+   room.players.forEach(p=>p.eliminated=false);
+   room.roles=assignRoles(room.players,room.word,room.settings.imposterCount);
+   room.result=null;room.votes={};room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;
+   room.status="playing";
+  }
   if(next==="results"&&room.phase==="voting"){
    // A timer closes the ballot without manufacturing votes for players who did not vote.
    // An incomplete ballot produces no elimination; submitted votes remain visible in the result tally.
