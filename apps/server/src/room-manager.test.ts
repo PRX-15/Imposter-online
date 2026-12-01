@@ -88,6 +88,18 @@ describe("room manager",()=>{
   m.vote(code,ids[0],ids[1]);
   expect(()=>m.transition(code,host.playerId,"results")).toThrow(/every eligible player/);
  });
+ it("returns a finished match to a clean lobby without clearing cumulative scores",()=>{
+  const {m,host,code,ids}=setup(4);
+  const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
+  const civilians=ids.filter(id=>id!==imposter);
+  m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);m.vote(code,imposter,civilians[0]);m.vote(code,civilians[2],imposter);
+  const before=m.getPublicRoom(code).matchScores;
+  const lobby=m.transition(code,host.playerId,"lobby");
+  expect(lobby.status).toBe("lobby");
+  expect(lobby.phase).toBe("lobby");
+  expect(lobby.matchScores).toEqual(before);
+  expect(lobby.players.every(player=>!player.eliminated)).toBe(true);
+ });
  it("enforces imposter limits against joined players rather than room capacity",()=>{
   const m=new RoomManager(words),host=m.create("Host",{maxPlayers:20,imposterCount:2,discussionSeconds:0,votingSeconds:0,allowLateJoin:false,mode:"classic"},"s0");
   m.join(host.roomCode,"P1","s1");m.join(host.roomCode,"P2","s2");
