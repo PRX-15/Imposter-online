@@ -94,7 +94,7 @@ The server must run as a Render Web Service, not a serverless function, for Sock
 ## Implemented foundation (current branch)
 
 - Room capacity is configurable within the 3–20 player range, and settings are validated server-side.
-- Host-only room setting updates are supported in the lobby and between matches.
+- Host-only room setting updates are supported in the lobby and between rounds/matches.
 - Host kick requests are server-authorized and invalidate kicked players’ session tokens.
 - Disconnections remove players immediately and transfer host control to the first remaining connected player.
 - Server-side automatic phase timers are wired for discussion and voting; clients receive the server deadline.

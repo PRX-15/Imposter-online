@@ -71,6 +71,12 @@ describe("room manager",()=>{
  it("promotes the oldest remaining player when host disconnects",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1"),b=m.join(r.roomCode,"Guest","s2");m.join(r.roomCode,"Third","s3");expect(m.disconnect("s1")?.snapshot.hostPlayerId).toBe(b.playerId);});
  it("expires idle rooms",()=>{let now=1000;const m=new RoomManager(words,()=>now),r=m.create("Host",undefined,"s1");now+=3*60*60*1000+1;expect(()=>m.getPublicRoom(r.roomCode)).toThrow(/expired/);});
  it("allows host settings updates in lobby and rejects unauthorized or unsafe changes",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s0"),guest=m.join(r.roomCode,"Guest","s1");const settings={...r.snapshot.settings,maxPlayers:12,discussionSeconds:240};expect(m.updateSettings(r.roomCode,r.playerId,settings).settings).toEqual(settings);expect(()=>m.updateSettings(r.roomCode,guest.playerId,settings)).toThrow(/Only the host/);expect(()=>m.updateSettings(r.roomCode,r.playerId,{...settings,maxPlayers:3})).toThrow(/capacity/);});
+ it("allows the host to change settings between rounds",()=>{
+  const {m,host,code,ids}=setup(4);
+  m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[2]);m.vote(code,ids[2],ids[1]);m.vote(code,ids[3],ids[1]);
+  const settings={...m.getPublicRoom(code).settings,discussionSeconds:60,votingSeconds:30};
+  expect(m.updateSettings(code,host.playerId,settings).settings).toEqual(settings);
+ });
  it("rejects settings changes during active reveal or discussion",()=>{const {m,host,code}=setup();expect(()=>m.updateSettings(code,host.playerId,{...m.getPublicRoom(code).settings,discussionSeconds:90})).toThrow(/between matches/);});
  it("host can kick another player and invalidates that player's session",()=>{const {m,host,code,joined}=setup();const target=joined[3];const kicked=m.kick(code,host.playerId,target.playerId);expect(kicked.targetSocket).toBe("s3");expect(kicked.snapshot.players.map(p=>p.id)).not.toContain(target.playerId);expect(()=>m.reconnect(code,target.playerId,target.sessionToken,"replacement")).toThrow(/token/);});
  it("prevents guests from kicking players and host from kicking themselves",()=>{const {m,host,code,joined}=setup();expect(()=>m.kick(code,joined[1].playerId,joined[2].playerId)).toThrow(/Only the host/);expect(()=>m.kick(code,host.playerId,host.playerId)).toThrow(/cannot kick themselves/);});

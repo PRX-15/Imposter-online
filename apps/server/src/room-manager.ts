@@ -116,7 +116,7 @@ export class RoomManager {
  }
  updateSettings(code:string,requesterId:string,settings:GameSettings){
   const room=this.get(code);if(room.hostPlayerId!==requesterId)throw new Error("Only the host can change room settings.");
-  if(room.phase!=="lobby"&&room.phase!=="results"&&room.phase!=="finished")throw new Error("Settings can only be changed in the lobby or between matches.");
+  if(room.phase!=="lobby"&&room.phase!=="results"&&room.phase!=="finished")throw new Error("Settings can only be changed in the lobby or between rounds.");
   validateSettings(settings);if(settings.maxPlayers<room.players.length)throw new Error("Room capacity cannot be lower than the current player count.");
   room.settings={...settings};return this.public(room);
  }
