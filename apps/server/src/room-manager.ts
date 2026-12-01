@@ -3,6 +3,7 @@ import { assignRoles, chooseWord, DEFAULT_SETTINGS, resolveVotingRound, validate
 interface Room { id:string; code:string; status:"lobby"|"playing"|"finished"; phase:GamePhase; hostPlayerId:string; settings:GameSettings; players:Player[]; socketByPlayer:Map<string,string>; roles:Record<string,PrivateRole>; word:WordEntry|null; votes:Record<string,string>; result:VoteResult|null; lastWord?:string; votingRound:number; tieCount:number; pendingTieCandidates:string[]; matchScores:Record<string,number>; outcome:"civilians"|"imposters"|null; remainingImposters:number; createdAt:number; expiresAt:number; }
 export interface PublicRoom { id:string; code:string; status:Room["status"]; phase:GamePhase; hostPlayerId:string; settings:GameSettings; players:Player[]; voteCount:number; votingRound:number; tieCount:number; pendingTieCandidates:string[]; matchScores:Record<string,number>; outcome:Room["outcome"]; remainingImposters:number; }
 const CHARS="ABCDEFGHJKLMNPQRSTUVWXYZ23456789", ROOM_TTL_MS=3*60*60*1000;
+const isVotingPhase=(room:Pick<Room,"phase">):boolean=>room.phase==="voting";
 export class RoomManager {
  private rooms=new Map<string,Room>();
  constructor(private words:WordEntry[],private now=()=>Date.now()){}
@@ -73,7 +74,7 @@ export class RoomManager {
    return this.public(room);
   }
 
-  if(room.phase==="voting"&&next==="results"){
+  if(isVotingPhase(room)&&next==="results"){
    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
    if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id))){
     this.resolveCurrentBallot(room,eligible);
@@ -141,7 +142,7 @@ export class RoomManager {
   if(room.players.length===0){this.rooms.delete(room.code);return {targetSocket,snapshot:this.public(room)};}
   if(room.status==="playing"&&room.remainingImposters===0){room.outcome="civilians";room.phase="finished";room.status="finished";}
   if(room.status==="playing"&&room.players.length<3){this.resetToLobby(room);}
-  if(room.phase==="voting"){
+  if(isVotingPhase(room)){
    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
    if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
    else if(eligible.length<3){room.phase="results";room.result=null;room.pendingTieCandidates=[];}
