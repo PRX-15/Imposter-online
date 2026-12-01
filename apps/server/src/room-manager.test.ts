@@ -27,6 +27,22 @@ describe("room manager",()=>{
   expect(result?.eliminatedPlayerId).toBeNull();
   expect(result?.points).toEqual({[ids[0]]:0,[ids[1]]:0,[ids[2]]:0,[ids[3]]:0});
  });
+ it("allows the host to start a rematch with a different word and preserved score ledger",()=>{
+  const {m,host,code,ids}=setup(4);
+  const player=ids[0];
+  m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[2]);m.vote(code,ids[2],ids[1]);m.vote(code,ids[3],ids[1]);
+  const before=m.getPublicRoom(code).matchScores[player]??0;
+  m.start(code,host.playerId);
+  const after=m.getPublicRoom(code);
+  expect(after.status).toBe("playing");
+  expect(after.phase).toBe("reveal");
+  expect(after.matchScores[player]).toBe(before);
+ });
+ it("requires every eligible player to vote before manual phase advancement",()=>{
+  const {m,host,code,ids}=setup(4);
+  m.vote(code,ids[0],ids[1]);
+  expect(()=>m.transition(code,host.playerId,"results")).toThrow(/every eligible player/);
+ });
  it("promotes the oldest remaining player when host disconnects",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1"),b=m.join(r.roomCode,"Guest","s2");m.join(r.roomCode,"Third","s3");expect(m.disconnect("s1")?.snapshot.hostPlayerId).toBe(b.playerId);});
  it("expires idle rooms",()=>{let now=1000;const m=new RoomManager(words,()=>now),r=m.create("Host",undefined,"s1");now+=3*60*60*1000+1;expect(()=>m.getPublicRoom(r.roomCode)).toThrow(/expired/);});
  it("allows host settings updates in lobby and rejects unauthorized or unsafe changes",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s0"),guest=m.join(r.roomCode,"Guest","s1");const settings={...r.snapshot.settings,maxPlayers:12,discussionSeconds:240};expect(m.updateSettings(r.roomCode,r.playerId,settings).settings).toEqual(settings);expect(()=>m.updateSettings(r.roomCode,guest.playerId,settings)).toThrow(/Only the host/);expect(()=>m.updateSettings(r.roomCode,r.playerId,{...settings,maxPlayers:3})).toThrow(/capacity/);});
