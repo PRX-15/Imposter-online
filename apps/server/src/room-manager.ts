@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { assignRoles, chooseWord, DEFAULT_SETTINGS, resolveVotingRound, validateSettings, validateVote, type GameSettings, type GamePhase, type Player, type PrivateRole, type VoteResult, type WordEntry } from "@imposter/game-engine";
+import { assignRoles, chooseWord, DEFAULT_SETTINGS, resolveVotingRound, validateSettings, validateVote, imposterLimitForPlayers, type GameSettings, type GamePhase, type Player, type PrivateRole, type VoteResult, type WordEntry } from "@imposter/game-engine";
 interface Room { id:string; code:string; status:"lobby"|"playing"|"finished"; phase:GamePhase; hostPlayerId:string; settings:GameSettings; players:Player[]; socketByPlayer:Map<string,string>; roles:Record<string,PrivateRole>; word:WordEntry|null; votes:Record<string,string>; result:VoteResult|null; lastWord?:string; votingRound:number; tieCount:number; pendingTieCandidates:string[]; matchScores:Record<string,number>; outcome:"civilians"|"imposters"|null; remainingImposters:number; createdAt:number; expiresAt:number; }
 export interface PublicRoom { id:string; code:string; status:Room["status"]; phase:GamePhase; hostPlayerId:string; settings:GameSettings; players:Player[]; voteCount:number; votingRound:number; tieCount:number; pendingTieCandidates:string[]; matchScores:Record<string,number>; outcome:Room["outcome"]; remainingImposters:number; }
 const CHARS="ABCDEFGHJKLMNPQRSTUVWXYZ23456789", ROOM_TTL_MS=3*60*60*1000;
@@ -20,7 +20,7 @@ export class RoomManager {
  }
  start(code:string,requesterId:string){
   const room=this.get(code);if(room.status!=="lobby"&&room.status!=="finished")throw new Error("Game already started.");if(room.hostPlayerId!==requesterId)throw new Error("Only the host can start.");
-  if(room.players.length<3)throw new Error("At least 3 players are required.");if(room.players.some(p=>!p.connected))throw new Error("All players must be connected before starting.");
+  if(room.players.length<3)throw new Error("At least 3 players are required.");if(room.settings.imposterCount>imposterLimitForPlayers(room.players.length))throw new Error("Too many imposters for the current number of joined players.");if(room.players.some(p=>!p.connected))throw new Error("All players must be connected before starting.");
   room.word=chooseWord(this.words,room.lastWord);room.lastWord=room.word.word;room.roles=assignRoles(room.players,room.word,room.settings.imposterCount);
   room.status="playing";room.phase="reveal";room.votes={};room.result=null;room.players.forEach(p=>{room.matchScores[p.id]??=0;p.eliminated=false;});room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;room.players.forEach(p=>p.eliminated=false);
   return {snapshot:this.public(room),playerIds:room.players.map(p=>p.id)};
