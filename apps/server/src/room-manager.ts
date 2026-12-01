@@ -37,7 +37,7 @@ export class RoomManager {
    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
    if(eligible.length<3)throw new Error("At least three eligible players are required to resolve voting.");
    if(!eligible.every(id=>Object.hasOwn(room.votes,id)))throw new Error("Voting cannot end until every eligible player has voted.");
-   if(eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
+   if(eligible.every(id=>Object.hasOwn(room.votes,id))){this.resolveCurrentBallot(room,eligible);return this.public(room);}
    else {
     const totals:Record<string,number>=Object.fromEntries(eligible.map(id=>[id,0]));
     for(const [voter,target] of Object.entries(room.votes))if(eligible.includes(voter)&&eligible.includes(target)&&voter!==target)totals[target]++;
@@ -79,7 +79,10 @@ export class RoomManager {
     const highest=Math.max(0,...Object.values(totals));
     const leaders=eligible.filter(id=>totals[id]===highest&&highest>0);
     room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
-    room.pendingTieCandidates=[];room.tieCount=0;room.phase="results";
+    room.pendingTieCandidates=[];room.tieCount=0;
+    room.votingRound+=1;
+    if(room.votingRound>room.settings.imposterCount+2){room.outcome="imposters";room.status="finished";room.phase="finished";}
+    else room.phase="results";
    }
   }
   }else{
