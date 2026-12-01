@@ -131,6 +131,7 @@ export class RoomManager {
  cleanup(){const now=this.now();for(const [code,room] of this.rooms)if(room.expiresAt<=now)this.rooms.delete(code);}
  playerForSocket(socketId:string){for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer)if(current===socketId)return {code:room.code,playerId};return null;}
  getPublicRoom(code:string){return this.public(this.get(code));}
+ resultForPublic(code:string){return this.get(code).result;}
  private resolveCurrentBallot(room:Room,eligible:string[]){
   const imposters=Object.entries(room.roles).filter(([id,role])=>role.role==="imposter"&&eligible.includes(id)).map(([id])=>id);
   const resolution=resolveVotingRound(eligible,room.votes,imposters,Math.max(1,room.votingRound),room.tieCount);

@@ -16,7 +16,28 @@ app.use(cors({origin:webOrigin}));app.use(express.json({limit:"16kb"}));
 app.use(rateLimit({windowMs:60_000,limit:120,standardHeaders:true,legacyHeaders:false}));
 app.get("/health",(_req,res)=>res.json({ok:true,service:"imposter-online-server"}));
 const httpServer=createServer(app),io=new Server(httpServer,{cors:{origin:webOrigin,methods:["GET","POST"]},maxHttpBufferSize:16_384});
-const rooms=new RoomManager(WORD_DATABASE),eventWindows=new Map<string,{start:number;count:number}>();
+const rooms=new RoomManager(WORD_DATABASE),eventWindows=new Map<string,{start:number;count:number}>(),phaseTimers=new Map<string,NodeJS.Timeout>(),phaseDeadlines=new Map<string,number>();
+function clearPhaseTimer(code:string){const timer=phaseTimers.get(code);if(timer)clearTimeout(timer);phaseTimers.delete(code);phaseDeadlines.delete(code);}
+function armPhaseTimer(code:string,snapshot:{phase:GamePhase;settings:GameSettings;votingRound:number;tieCount:number}){
+ clearPhaseTimer(code);
+ const duration=snapshot.phase==="discussion"?snapshot.settings.discussionSeconds:snapshot.phase==="voting"?(snapshot.settings.votingSeconds??0):0;
+ if(duration<=0||(snapshot.phase!=="discussion"&&snapshot.phase!=="voting"))return;
+ const deadline=Date.now()+duration*1000;phaseDeadlines.set(code,deadline);
+ const timer=setTimeout(()=>{
+  phaseTimers.delete(code);phaseDeadlines.delete(code);
+  try{
+   const next=snapshot.phase==="discussion"?"voting":"results";
+   const updated=rooms.transitionAutomatically(code,next);
+   io.to(code).emit("game:phaseChanged",updated);
+   if(updated.phase==="results"||updated.phase==="finished"){
+    const result=rooms.resultForPublic(code);if(result)io.to(code).emit("game:results",result);
+   }
+   if(updated.phase==="voting")armPhaseTimer(code,{...updated,phase:"voting"});
+  }catch(error){console.error("Automatic phase transition failed:",error);}
+ },duration*1000);
+ timer.unref();phaseTimers.set(code,timer);
+ io.to(code).emit("game:timer",{phase:snapshot.phase,deadline});
+}
 function allowEvent(socketId:string){const now=Date.now(),current=eventWindows.get(socketId);if(!current||now-current.start>10_000){eventWindows.set(socketId,{start:now,count:1});return true;}current.count++;return current.count<=35;}
 function fail(ack:((response:unknown)=>void)|undefined,error:unknown){ack?.({ok:false,error:error instanceof Error?error.message:"Request failed."});}
 io.use((socket,next)=>{const origin=socket.handshake.headers.origin;if(origin&&origin!==webOrigin)return next(new Error("Origin not allowed."));next();});
@@ -44,24 +65,24 @@ io.on("connection",socket=>{
  });
  on("game:start",(data:{code:string;playerId:string},ack)=>{
   try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");
-   const started=rooms.start(data.code,data.playerId);ack?.({ok:true,snapshot:started.snapshot});
+   clearPhaseTimer(data.code.toUpperCase());const started=rooms.start(data.code,data.playerId);ack?.({ok:true,snapshot:started.snapshot});
    for(const playerId of started.playerIds){const target=rooms.socketFor(data.code,playerId);if(target)io.to(target).emit("game:roleAssigned",rooms.role(data.code,playerId));}
    io.to(data.code.toUpperCase()).emit("game:started",started.snapshot);
   }catch(e){fail(ack,e);}
  });
  on("game:phase",(data:{code:string;playerId:string;phase:GamePhase},ack)=>{
   try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");
-   const snapshot=rooms.transition(data.code,data.playerId,data.phase);io.to(data.code.toUpperCase()).emit("game:phaseChanged",snapshot);ack?.({ok:true,snapshot});
+   const snapshot=rooms.transition(data.code,data.playerId,data.phase);armPhaseTimer(data.code.toUpperCase(),snapshot);io.to(data.code.toUpperCase()).emit("game:phaseChanged",snapshot);ack?.({ok:true,snapshot});
   }catch(e){fail(ack,e);}
  });
  on("game:vote",(data:{code:string;voterId:string;targetId:string},ack)=>{
   try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.voterId)throw new Error("Player session does not match socket.");
    const outcome=rooms.vote(data.code,data.voterId,data.targetId);io.to(data.code.toUpperCase()).emit("game:votingProgress",{voteCount:outcome.voteCount,totalEligible:outcome.totalEligible});
-   io.to(data.code.toUpperCase()).emit("game:phaseChanged",outcome.snapshot);if(outcome.result){io.to(data.code.toUpperCase()).emit("game:results",outcome.result);}if(outcome.needsRevote){io.to(data.code.toUpperCase()).emit("game:revote",{candidates:outcome.tieCandidates});}ack?.({ok:true,snapshot:outcome.snapshot,needsRevote:outcome.needsRevote});
+   if(outcome.snapshot.phase==="voting")armPhaseTimer(data.code.toUpperCase(),outcome.snapshot);else clearPhaseTimer(data.code.toUpperCase());io.to(data.code.toUpperCase()).emit("game:phaseChanged",outcome.snapshot);if(outcome.result){io.to(data.code.toUpperCase()).emit("game:results",outcome.result);}if(outcome.needsRevote){io.to(data.code.toUpperCase()).emit("game:revote",{candidates:outcome.tieCandidates});}ack?.({ok:true,snapshot:outcome.snapshot,needsRevote:outcome.needsRevote});
   }catch(e){fail(ack,e);}
  });
  
- socket.on("disconnect",()=>{eventWindows.delete(socket.id);const update=rooms.disconnect(socket.id);if(update){io.to(update.code).emit("room:updated",update.snapshot);if(update.snapshot.phase==="results"&&update.snapshot.status==="playing")io.to(update.code).emit("game:phaseChanged",update.snapshot);}});
+ socket.on("disconnect",()=>{eventWindows.delete(socket.id);const update=rooms.disconnect(socket.id);if(update){if(update.snapshot.status==="finished"||update.snapshot.phase==="results")clearPhaseTimer(update.code);io.to(update.code).emit("room:updated",update.snapshot);if(update.snapshot.phase==="results"&&update.snapshot.status==="playing")io.to(update.code).emit("game:phaseChanged",update.snapshot);}});
 });
 setInterval(()=>rooms.cleanup(),60_000).unref();
 const port=Number(process.env.PORT??4000);
