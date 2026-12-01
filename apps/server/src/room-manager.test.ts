@@ -71,6 +71,26 @@ describe("room manager",()=>{
   m.vote(code,ids[0],ids[1]);
   expect(()=>m.transition(code,host.playerId,"results")).toThrow(/every eligible player/);
  });
+ it("enforces imposter limits against joined players rather than room capacity",()=>{
+  const m=new RoomManager(words),host=m.create("Host",{maxPlayers:20,imposterCount:2,discussionSeconds:0,votingSeconds:0,allowLateJoin:false,mode:"classic"},"s0");
+  m.join(host.roomCode,"P1","s1");m.join(host.roomCode,"P2","s2");
+  expect(()=>m.start(host.roomCode,host.playerId)).toThrow(/current number of joined players/);
+ });
+ it("returns to lobby when the active roster drops below three",()=>{
+  const {m,code}=setup(3);
+  const update=m.disconnect("s1");
+  expect(update?.snapshot.phase).toBe("lobby");
+  expect(m.getPublicRoom(code).status).toBe("lobby");
+ });
+ it("counts an imposter disconnect as removal from the imposter team",()=>{
+  const {m,code,ids}=setup(4);
+  const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
+  const socket="s"+ids.indexOf(imposter);
+  const update=m.disconnect(socket);
+  expect(update?.snapshot.remainingImposters).toBe(0);
+  expect(update?.snapshot.outcome).toBe("civilians");
+  expect(update?.snapshot.status).toBe("finished");
+ });
  it("promotes the oldest remaining player when host disconnects",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1"),b=m.join(r.roomCode,"Guest","s2");m.join(r.roomCode,"Third","s3");expect(m.disconnect("s1")?.snapshot.hostPlayerId).toBe(b.playerId);});
  it("expires idle rooms",()=>{let now=1000;const m=new RoomManager(words,()=>now),r=m.create("Host",undefined,"s1");now+=3*60*60*1000+1;expect(()=>m.getPublicRoom(r.roomCode)).toThrow(/expired/);});
  it("allows host settings updates in lobby and rejects unauthorized or unsafe changes",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s0"),guest=m.join(r.roomCode,"Guest","s1");const settings={...r.snapshot.settings,maxPlayers:12,discussionSeconds:240};expect(m.updateSettings(r.roomCode,r.playerId,settings).settings).toEqual(settings);expect(()=>m.updateSettings(r.roomCode,guest.playerId,settings)).toThrow(/Only the host/);expect(()=>m.updateSettings(r.roomCode,r.playerId,{...settings,maxPlayers:3})).toThrow(/capacity/);});
