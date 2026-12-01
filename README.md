@@ -101,7 +101,7 @@ The server must run as a Render Web Service, not a serverless function, for Sock
 - Text chat is accepted only during Text-mode discussion and moderated server-side.
 - Room snapshots include a match-score ledger for rematch scoring.
 
-The web UI now exposes the online room creation, mode, timer, voting and lobby control surfaces. Server-authoritative timers, chat moderation, rematch progression, and match-score work are being completed in phases; the full implementation is not yet validated.
+The web UI exposes the online room creation, two modes, timer settings, voting, and lobby controls. Server-authoritative timed phases, server-side chat filtering, host controls, and match-score storage are present in the codebase. The complete build and gameplay flow still require consolidated validation.
 
 ## Current technical limitations
 

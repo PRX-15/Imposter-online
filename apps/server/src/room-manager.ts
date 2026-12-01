@@ -67,12 +67,12 @@ export class RoomManager {
     if(candidate)room.votes[id]=candidate;
    }
    if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
-   else room.phase="results";
+   else {room.result=null;room.pendingTieCandidates=[];room.tieCount=0;room.phase="results";}
   }else{
    if(next==="reveal"){
     if(!room.word)throw new Error("The match has no assigned word.");
-    room.roles=assignRoles(room.players.filter(p=>!p.eliminated),room.word,room.settings.imposterCount);
     room.players.forEach(p=>p.eliminated=false);
+    room.roles=assignRoles(room.players,room.word,room.settings.imposterCount);
     room.result=null;room.votes={};room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;
    }
    room.phase=next;

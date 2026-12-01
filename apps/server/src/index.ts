@@ -70,6 +70,10 @@ io.on("connection",socket=>{
    io.to(data.code.toUpperCase()).emit("game:started",started.snapshot);
   }catch(e){fail(ack,e);}
  });
+ on("game:role",(data:{code:string;playerId:string},ack)=>{
+  try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");ack?.({ok:true,role:rooms.role(data.code,data.playerId)});}
+  catch(e){fail(ack,e);}
+ });
  on("game:phase",(data:{code:string;playerId:string;phase:GamePhase},ack)=>{
   try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");
    const snapshot=rooms.transition(data.code,data.playerId,data.phase);armPhaseTimer(data.code.toUpperCase(),snapshot);io.to(data.code.toUpperCase()).emit("game:phaseChanged",snapshot);ack?.({ok:true,snapshot});

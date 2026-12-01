@@ -11,7 +11,6 @@ export function calculateVoteResult(playerIds:string[],votes:Record<string,strin
  const highest=Math.max(...Object.values(totals)),leaders=playerIds.filter(id=>totals[id]===highest),eliminatedPlayerId=leaders.length===1?leaders[0]:null;
  const points:Record<string,number>=Object.fromEntries(playerIds.map(id=>[id,0]));
  if(eliminatedPlayerId)points[eliminatedPlayerId]=imposterIds.includes(eliminatedPlayerId)?2:-1;
- if(eliminatedPlayerId)points[eliminatedPlayerId]=imposterIds.includes(eliminatedPlayerId)?2:-1;
  return {totals,leaders,caught:eliminatedPlayerId!==null&&imposterIds.includes(eliminatedPlayerId),eliminatedPlayerId,points};
 }
 export function resolveVotingRound(playerIds:string[],votes:Record<string,string>,imposterIds:string[],votingRound:number,tieCount=0):RoundResolution{

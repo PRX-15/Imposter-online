@@ -50,11 +50,8 @@ export default function HomePage(){
   const key=room.phase+":"+room.votingRound+":"+room.tieCount+":"+duration;
   if(duration<=0||!serverDeadline){setTimeLeft(null);setTimerKey(key);return;}
   const update=()=>setTimeLeft(Math.max(0,Math.ceil((serverDeadline-Date.now())/1000)));
-  update();
-  const timer=window.setInterval(update,500);
-  return()=>window.clearInterval(timer);
+  update();const timer=window.setInterval(update,500);return()=>window.clearInterval(timer);
  },[room?.phase,room?.votingRound,room?.tieCount,room?.settings.discussionSeconds,room?.settings.votingSeconds,serverDeadline]);
- 
  function storeSession(value:Session){window.localStorage.setItem(SESSION_KEY,JSON.stringify(value));}
  function emit<T>(event:string,payload:unknown):Promise<Ack<T>>{return new Promise(resolve=>{if(!socket?.connected){resolve({ok:false,error:"Not connected to server."} as Ack<T>);return;}socket.emit(event,payload,(response:Ack<T>)=>resolve(response));});}
  async function createRoom(){try{if(!nickname.trim())throw new Error("Enter your nickname.");const settings={...DEFAULTS,maxPlayers:capacity,imposterCount:imposters,mode,discussionSeconds,votingSeconds,anonymousVoting};const r=await emit<{roomCode:string;playerId:string;sessionToken:string;snapshot:Room}>("room:create",{nickname,settings});if(!r.ok)throw new Error(r.error??"Room creation failed.");storeSession({code:r.roomCode,playerId:r.playerId,sessionToken:r.sessionToken,nickname:nickname.trim()});setPlayerId(r.playerId);setRoom(r.snapshot);setError("");setScreen("lobby");}catch(e){setError(e instanceof Error?e.message:"Room creation failed.");}}
