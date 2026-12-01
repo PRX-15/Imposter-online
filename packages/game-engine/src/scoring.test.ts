@@ -11,6 +11,6 @@ describe("vote resolution",()=>{
   expect(r.outcome).toBeNull();
  });
  it("declares civilians winners when the last imposter is eliminated",()=>{const r=resolveVotingRound(["a","b","c","d"],{a:"d",b:"d",c:"d",d:"a"},["d"],1);expect(r.remainingImposters).toBe(0);expect(r.outcome).toBe("civilians");});
- it("declares imposters winners at parity",()=>{const r=resolveVotingRound(["a","b","c","d","e","f","g"],{a:"b",b:"c",c:"b",d:"b",e:"b",f:"g",g:"b"},["a","d"],1);expect(r.outcome).toBe("imposters");});
+ it("does not end the match at parity before the round limit",()=>{const r=resolveVotingRound(["a","b","c","d","e","f","g"],{a:"b",b:"c",c:"b",d:"b",e:"b",f:"g",g:"b"},["a","d"],1);expect(r.outcome).toBeNull();});
  it("declares imposters winners after imposter count plus two rounds",()=>{const r=resolveVotingRound(["a","b","c","d"],{a:"b",b:"a",c:"a",d:"a"},["b"],3);expect(r.outcome).toBe("imposters");});
 });
