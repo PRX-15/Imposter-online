@@ -57,6 +57,17 @@ describe("room manager",()=>{
   expect(result?.eliminatedPlayerId).toBeNull();
   expect(result?.points).toEqual({[ids[0]]:0,[ids[1]]:0,[ids[2]]:0,[ids[3]]:0});
  });
+ it("counts an incomplete timed ballot as a round toward imposter victory",()=>{
+  const {m,code,ids}=setup(4);
+  let snapshot=m.getPublicRoom(code);
+  for(let round=1;round<=4;round++){
+   m.vote(code,ids[0],ids[1]);
+   snapshot=m.transitionAutomatically(code,"results");
+   if(round<4){expect(snapshot.status).toBe("playing");m.transition(code,ids[0],"discussion");m.transition(code,ids[0],"voting");}
+  }
+  expect(snapshot.status).toBe("finished");
+  expect(snapshot.outcome).toBe("imposters");
+ });
  it("ends for imposters only after more than imposters plus two voting rounds",()=>{
   const {m,host,code,ids}=setup(4);
   const firstImposter=ids.find(id=>m.role(code,id).role==="imposter")!;
