@@ -154,10 +154,12 @@ export class RoomManager {
  getPublicRoom(code:string){return this.public(this.get(code));}
  resultForPublic(code:string){return this.get(code).result;}
  private resolveCurrentBallot(room:Room,eligible:string[]){
+  const wasRevote=room.pendingTieCandidates.length>0;
   const imposters=Object.entries(room.roles).filter(([id,role])=>role.role==="imposter"&&eligible.includes(id)).map(([id])=>id);
   const resolution=resolveVotingRound(eligible,room.votes,imposters,Math.max(1,room.votingRound),room.tieCount);
   room.result=resolution.vote;room.remainingImposters=resolution.remainingImposters;
   if(resolution.needsRevote){room.pendingTieCandidates=resolution.vote.leaders;room.tieCount=1;room.votes={};return;}
+  if(wasRevote&&resolution.vote.leaders.length>1){room.result={...resolution.vote,eliminatedPlayerId:null,caught:false,points:Object.fromEntries(eligible.map(id=>[id,0]))};room.pendingTieCandidates=[];room.tieCount=0;room.phase="results";return;}
   room.pendingTieCandidates=[];room.tieCount=0;
   if(resolution.eliminatedPlayerId){const eliminated=room.players.find(p=>p.id===resolution.eliminatedPlayerId);if(eliminated)eliminated.eliminated=true;}
   for(const [id,points] of Object.entries(resolution.vote.points))room.matchScores[id]=(room.matchScores[id]??0)+points;
