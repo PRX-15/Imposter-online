@@ -55,6 +55,20 @@ describe("room manager",()=>{
   expect(result?.eliminatedPlayerId).toBeNull();
   expect(result?.points).toEqual({[ids[0]]:0,[ids[1]]:0,[ids[2]]:0,[ids[3]]:0});
  });
+ it("ends for imposters only after more than imposters plus two voting rounds",()=>{
+  const {m,host,code,ids}=setup(4);
+  const firstImposter=ids.find(id=>m.role(code,id).role==="imposter")!;
+  const civilians=ids.filter(id=>id!==firstImposter);
+  // Force repeated no-elimination rounds while preserving roles/word.
+  for(let round=1;round<=3;round++){
+   m.vote(code,civilians[0],civilians[1]);
+   m.vote(code,civilians[1],civilians[0]);
+   m.vote(code,civilians[2],civilians[1]);
+   const last=m.vote(code,firstImposter,civilians[0]);
+   if(round<3){expect(last.snapshot.phase).toBe("results");m.transition(code,host.playerId,"discussion");m.transition(code,host.playerId,"voting");}
+   else expect(last.snapshot.outcome).toBe("imposters");
+  }
+ });
  it("keeps roles and the secret word stable between voting rounds",()=>{
   const {m,host,code,ids}=setup(4);
   const roles=ids.map(id=>m.role(code,id).role);
