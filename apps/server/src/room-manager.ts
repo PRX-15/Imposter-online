@@ -161,7 +161,7 @@ export class RoomManager {
    if(room.players.length===0){this.rooms.delete(room.code);return null;}
    if(room.status==="playing"&&room.remainingImposters===0){room.outcome="civilians";room.phase="finished";room.status="finished";}
    if(room.status==="playing"&&room.players.length<3){this.resetToLobby(room);}
-   if(room.phase==="voting"){
+   if(isVotingPhase(room)){
     const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
     if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
     else if(eligible.length<3){room.phase="results";room.result=null;room.pendingTieCandidates=[];}
