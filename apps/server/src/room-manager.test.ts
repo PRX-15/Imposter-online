@@ -67,6 +67,17 @@ describe("room manager",()=>{
   expect(()=>m.chatMessage(host.roomCode,ids[1],"   ")).toThrow(/1–280/);
   expect(()=>m.chatMessage(host.roomCode,ids[1],"x".repeat(281))).toThrow(/1–280/);
  });
+ it("prevents eliminated players from sending Text-mode chat",()=>{
+  const m=new RoomManager(words),host=m.create("Host",{maxPlayers:10,imposterCount:1,discussionSeconds:0,votingSeconds:0,allowLateJoin:false,mode:"text"},"s0");
+  const second=m.join(host.roomCode,"Second","s1"),third=m.join(host.roomCode,"Third","s2"),fourth=m.join(host.roomCode,"Fourth","s3");
+  m.start(host.roomCode,host.playerId);m.transition(host.roomCode,host.playerId,"discussion");m.transition(host.roomCode,host.playerId,"voting");
+  const roles=[host.playerId,second.playerId,third.playerId,fourth.playerId].map(id=>({id,role:m.role(host.roomCode,id).role}));
+  const imposter=roles.find(x=>x.role==="imposter")!.id;
+  const voters=roles.filter(x=>x.id!==imposter).map(x=>x.id);
+  // A deliberately decisive ballot catches the imposter.
+  m.vote(host.roomCode,voters[0],imposter);m.vote(host.roomCode,voters[1],imposter);m.vote(host.roomCode,voters[2],imposter);
+  expect(()=>m.chatMessage(host.roomCode,imposter,"I should not be able to chat")).toThrow(/cannot use chat/);
+ });
  it("rejects chat in Classic mode and outside discussion",()=>{
   const {m,host,code,ids}=setup(4);
   expect(()=>m.chatMessage(code,ids[1],"hello")).toThrow(/Text mode/);
