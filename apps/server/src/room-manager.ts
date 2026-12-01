@@ -85,10 +85,7 @@ export class RoomManager {
   }else{
    room.phase=next;
    if(next==="finished")room.status="finished";
-   if(next==="lobby"){
-    room.status="lobby";room.phase="lobby";room.roles={};room.word=null;room.votes={};room.result=null;room.outcome=null;room.remainingImposters=0;
-    room.players.forEach(p=>p.eliminated=false);
-   }
+   if(next==="lobby")this.resetToLobby(room);
   }
   return this.public(room);
  }
