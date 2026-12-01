@@ -2,15 +2,15 @@
 import {useEffect,useMemo,useState} from "react";
 import {io,type Socket} from "socket.io-client";
 import {DEFAULT_SETTINGS,imposterLimitForPlayers,type GamePhase,type GameSettings,type Player,type PrivateRole,type VoteResult} from "@imposter/game-engine";
-type Room={id:string;code:string;status:"lobby"|"playing"|"finished";phase:GamePhase;hostPlayerId:string;settings:GameSettings;players:Player[];voteCount:number;votingRound:number;tieCount:number;pendingTieCandidates:string[];outcome:"civilians"|"imposters"|null;remainingImposters:number};
+type Room={id:string;code:string;status:"lobby"|"playing"|"finished";phase:GamePhase;hostPlayerId:string;settings:GameSettings;players:Player[];voteCount:number;votingRound:number;tieCount:number;pendingTieCandidates:string[];matchScores:Record<string,number>;outcome:"civilians"|"imposters"|null;remainingImposters:number};
 type Ack<T=unknown>={ok:boolean;error?:string}&T;
 type ChatEntry={playerId:string;name:string;message:string;at:number};
 type Session={code:string;playerId:string;sessionToken:string;nickname:string};
 const API_URL=process.env.NEXT_PUBLIC_GAME_SERVER_URL??"http://localhost:4000";
 const SESSION_KEY="imposter-online-session";
 const DEFAULTS:GameSettings={...DEFAULT_SETTINGS,mode:"classic",anonymousVoting:true,discussionSeconds:180,votingSeconds:120,allowLateJoin:false};
-const FILTERS=["badword1","badword2","badword3"];
-function censor(input:string){let output=input;for(const word of FILTERS)output=output.replace(new RegExp(word,"gi"),"•".repeat(word.length));return output;}
+
+
 export default function HomePage(){
  const [screen,setScreen]=useState<"home"|"lobby"|"game">("home");
  const [socket,setSocket]=useState<Socket|null>(null),[connected,setConnected]=useState(false);
@@ -21,7 +21,7 @@ export default function HomePage(){
  const [room,setRoom]=useState<Room|null>(null),[playerId,setPlayerId]=useState(""),[privateRole,setPrivateRole]=useState<PrivateRole|null>(null);
  const [target,setTarget]=useState(""),[hasVoted,setHasVoted]=useState(false),[result,setResult]=useState<VoteResult|null>(null);
  const [error,setError]=useState(""),[timeLeft,setTimeLeft]=useState<number|null>(null),[chat,setChat]=useState<ChatEntry[]>([]),[message,setMessage]=useState("");
- const [timerKey,setTimerKey]=useState("");
+ const [timerKey,setTimerKey]=useState("");\n const [revoteCandidates,setRevoteCandidates]=useState<string[]>([]);\n const [serverDeadline,setServerDeadline]=useState<number|null>(null);
  const isHost=!!room&&room.hostPlayerId===playerId;
  const eligible=useMemo(()=>room?.players.filter(p=>!p.eliminated)??[],[room]);
  useEffect(()=>{
@@ -31,9 +31,9 @@ export default function HomePage(){
   client.on("room:updated",(snapshot:Room)=>setRoom(snapshot));
   client.on("game:started",(snapshot:Room)=>{setRoom(snapshot);setScreen("game");});
   client.on("game:roleAssigned",(role:PrivateRole)=>setPrivateRole(role));
-  client.on("game:phaseChanged",(snapshot:Room)=>{setRoom(snapshot);setHasVoted(false);setTarget("");setResult(null);});
+  client.on("game:phaseChanged",(snapshot:Room)=>{setRoom(snapshot);setHasVoted(false);setTarget("");if(snapshot.phase==="results"||snapshot.phase==="finished")setRevoteCandidates([]);});
   client.on("game:results",(vote:VoteResult)=>setResult(vote));
-  client.on("game:revote",()=>{setHasVoted(false);setTarget("");setError("Tie detected. Vote again; only tied candidates are eligible.");});
+  client.on("game:timer",(timer:{phase:GamePhase;deadline:number})=>setServerDeadline(timer.deadline));\n  client.on("game:revote",(payload:{candidates:string[]})=>{setRevoteCandidates(payload.candidates);setHasVoted(false);setTarget("");setError("Tie detected. Vote again; only tied candidates are eligible.");});
   client.on("chat:message",(entry:ChatEntry)=>setChat(list=>[...list,entry].slice(-100)));
   client.on("room:kicked",()=>{setRoom(null);setScreen("home");setError("You were removed from this room by the host.");});
   client.connect();
@@ -42,7 +42,7 @@ export default function HomePage(){
   return()=>{client.disconnect();};
  },[]);
  useEffect(()=>{
-  if(!room||(room.phase!=="discussion"&&room.phase!=="voting")){setTimeLeft(null);setTimerKey("");return;}
+  if(!room||(room.phase!=="discussion"&&room.phase!=="voting")){setTimeLeft(null);setTimerKey("");setServerDeadline(null);return;}
   const phase=room.phase,duration=phase==="discussion"?room.settings.discussionSeconds:(room.settings.votingSeconds??0);
   const key=phase+":"+room.votingRound+":"+room.tieCount+":"+duration;
   if(duration<=0){setTimeLeft(null);setTimerKey(key);return;}
@@ -50,8 +50,8 @@ export default function HomePage(){
   setTimerKey(key);setTimeLeft(duration);
   const timer=window.setInterval(()=>setTimeLeft(v=>v===null?null:Math.max(0,v-1)),1000);
   return()=>window.clearInterval(timer);
- },[room?.phase,room?.votingRound,room?.tieCount,room?.settings.discussionSeconds,room?.settings.votingSeconds,timerKey]);
- useEffect(()=>{if(timeLeft!==0||!isHost||!room)return;void phase(room.phase==="discussion"?"voting":"results");},[timeLeft,isHost,room?.phase,room?.code,room?.votingRound]);
+ },[room?.phase,room?.votingRound,room?.tieCount,room?.settings.discussionSeconds,room?.settings.votingSeconds,serverDeadline]);
+ 
  function storeSession(value:Session){window.localStorage.setItem(SESSION_KEY,JSON.stringify(value));}
  function emit<T>(event:string,payload:unknown):Promise<Ack<T>>{return new Promise(resolve=>{if(!socket?.connected){resolve({ok:false,error:"Not connected to server."} as Ack<T>);return;}socket.emit(event,payload,(response:Ack<T>)=>resolve(response));});}
  async function createRoom(){try{if(!nickname.trim())throw new Error("Enter your nickname.");const settings={...DEFAULTS,maxPlayers:capacity,imposterCount:imposters,mode,discussionSeconds,votingSeconds,anonymousVoting};const r=await emit<{roomCode:string;playerId:string;sessionToken:string;snapshot:Room}>("room:create",{nickname,settings});if(!r.ok)throw new Error(r.error??"Room creation failed.");storeSession({code:r.roomCode,playerId:r.playerId,sessionToken:r.sessionToken,nickname:nickname.trim()});setPlayerId(r.playerId);setRoom(r.snapshot);setError("");setScreen("lobby");}catch(e){setError(e instanceof Error?e.message:"Room creation failed.");}}
@@ -62,7 +62,7 @@ export default function HomePage(){
  async function updateSettings(){if(!room)return;const settings={...room.settings,maxPlayers:capacity,imposterCount:imposters,mode,discussionSeconds,votingSeconds,anonymousVoting};const r=await emit<{snapshot:Room}>("room:settings",{code:room.code,playerId,settings});if(!r.ok)setError(r.error??"Settings update failed.");else setRoom(r.snapshot);}
  async function kick(id:string){if(!room)return;const r=await emit("room:kick",{code:room.code,playerId,targetPlayerId:id});if(!r.ok)setError(r.error??"Could not kick player.");}
  async function leave(){socket?.disconnect();window.localStorage.removeItem(SESSION_KEY);setRoom(null);setPlayerId("");setPrivateRole(null);setScreen("home");setError("");}
- async function sendMessage(){if(!room||!message.trim())return;const cleaned=censor(message.trim());const r=await emit("chat:send",{code:room.code,playerId,message:cleaned});if(!r.ok)setError(r.error??"Message rejected.");else setMessage("");}
+ async function sendMessage(){if(!room||!message.trim())return;const cleaned=message.trim();const r=await emit("chat:send",{code:room.code,playerId,message:cleaned});if(!r.ok)setError(r.error??"Message rejected.");else setMessage("");}
  return <main className="shell">
   <header className="topbar"><button className="brand" onClick={()=>void leave()}>◈ IMPOSTER ONLINE</button><span className="pill">{connected?"● CONNECTED":"○ CONNECTING"}</span></header>
   {screen==="home"&&<><section className="hero"><div className="eyebrow">ONLINE SOCIAL DEDUCTION</div><h1>Find the <span className="gradient">Imposter.</span></h1><p className="subtitle">One secret word. One team of civilians. Up to four imposters.</p></section><section className="card">
@@ -85,11 +85,11 @@ export default function HomePage(){
    {room.phase==="reveal"&&privateRole&&<div className="roleCard"><div className={"roleSeal "+(privateRole.role==="imposter"?"imposterSeal":"")}>{privateRole.role==="imposter"?"YOU ARE AN IMPOSTER":"YOU ARE A CIVILIAN"}</div>{privateRole.role==="imposter"?<div className="roleWord">HINT: {privateRole.hint} · {privateRole.hint_hi}</div>:<><div className="roleWord gradient">{privateRole.word}</div><div>{privateRole.word_hi}</div></>}<p className="muted">Category: {privateRole.category} · {privateRole.category_hi}</p></div>}
    {room.phase==="reveal"&&!privateRole&&<div className="notice">Waiting for role delivery…</div>}
    {room.phase==="discussion"&&<><div className="notice">{timeLeft===null?"No timer · host advances":`Time remaining: ${timeLeft}s`}</div>{room.settings.mode==="classic"?<p className="subtitle">Discuss in person. The host will open voting when ready.</p>:<><div className="chatLog">{chat.map((entry,i)=><p key={i}><strong>{entry.name}: </strong>{entry.message}</p>)}</div><div className="row"><input className="input" value={message} maxLength={280} onChange={e=>setMessage(e.target.value)} placeholder="Write a clue…"/><button className="btn" onClick={()=>void sendMessage()}>SEND</button></div></>}</>}
-   {room.phase==="voting"&&<>{timeLeft!==null&&<div className="notice">Voting closes in {timeLeft}s</div>}{hasVoted?<div className="notice">Vote submitted · {room.voteCount}/{eligible.length}</div>:<>{eligible.filter(p=>p.id!==playerId).map(p=><button key={p.id} className={"voteOption "+(target===p.id?"selected":"")} onClick={()=>setTarget(p.id)}>{p.name}<span>{target===p.id?"✓":"○"}</span></button>)}<button className="btn full" disabled={!target} onClick={()=>void vote()}>SUBMIT VOTE</button></>}</>}
+   {room.phase==="voting"&&<>{timeLeft!==null&&<div className="notice">Voting closes in {timeLeft}s</div>}{hasVoted?<div className="notice">Vote submitted · {room.voteCount}/{eligible.length}</div>:<>{(revoteCandidates.length?eligible.filter(p=>revoteCandidates.includes(p.id)):eligible).filter(p=>p.id!==playerId).map(p=><button key={p.id} className={"voteOption "+(target===p.id?"selected":"")} onClick={()=>setTarget(p.id)}>{p.name}<span>{target===p.id?"✓":"○"}</span></button>)}<button className="btn full" disabled={!target} onClick={()=>void vote()}>SUBMIT VOTE</button></>}</>}
    {room.pendingTieCandidates.length>0&&<div className="notice">Tie revote · candidates: {room.pendingTieCandidates.map(id=>room.players.find(p=>p.id===id)?.name).join(", ")}</div>}
    {room.phase==="results"&&result&&<><div className="notice">{result.eliminatedPlayerId?"A player was eliminated.":"No elimination this round."} · {room.remainingImposters} imposters remain.</div><div className="playerList">{room.players.map(p=><div className="playerRow" key={p.id}><span style={{flex:1}}>{p.name}</span><span>{result.totals[p.id]??0} votes</span>{p.eliminated&&<strong>ELIMINATED</strong>}</div>)}</div></>}
    {room.status==="finished"&&<div className="notice">Match complete · winner: {room.outcome??"unknown"}</div>}
-   {isHost&&<div className="actions">{room.phase==="reveal"&&<button className="btn full" onClick={()=>void phase("discussion")}>START DISCUSSION</button>}{room.phase==="discussion"&&discussionSeconds===0&&<button className="btn full" onClick={()=>void phase("voting")}>START VOTING</button>}{room.phase==="results"&&<button className="btn full" onClick={()=>void phase("reveal")}>NEXT ROUND</button>}</div>}
+   {isHost&&<div className="actions">{room.phase==="reveal"&&<button className="btn full" onClick={()=>{setPrivateRole(null);void phase("discussion")}}>START DISCUSSION</button>}{room.phase==="discussion"&&discussionSeconds===0&&<button className="btn full" onClick={()=>void phase("voting")}>START VOTING</button>}{room.phase==="results"&&<button className="btn full" onClick={()=>{setPrivateRole(null);void phase("reveal").then(()=>{ });}}>NEXT ROUND</button>}</div>}
    <button className="btn ghost full" style={{marginTop:10}} onClick={()=>void leave()}>LEAVE GAME</button>
   </section>}
   {error&&<div className="error">{error}</div>}<footer className="footer">IMPOSTER ONLINE · ONE WORD. ONE LIAR. TRUST NO ONE.</footer>

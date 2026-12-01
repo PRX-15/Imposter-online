@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { assignRoles, chooseWord, DEFAULT_SETTINGS, resolveVotingRound, validateSettings, validateVote, type GameSettings, type GamePhase, type Player, type PrivateRole, type VoteResult, type WordEntry } from "@imposter/game-engine";
-interface Room { id:string; code:string; status:"lobby"|"playing"|"finished"; phase:GamePhase; hostPlayerId:string; settings:GameSettings; players:Player[]; socketByPlayer:Map<string,string>; tokenHashes:Map<string,string>; roles:Record<string,PrivateRole>; word:WordEntry|null; votes:Record<string,string>; result:VoteResult|null; lastWord?:string; votingRound:number; tieCount:number; pendingTieCandidates:string[]; outcome:"civilians"|"imposters"|null; remainingImposters:number; createdAt:number; expiresAt:number; }
-export interface PublicRoom { id:string; code:string; status:Room["status"]; phase:GamePhase; hostPlayerId:string; settings:GameSettings; players:Player[]; voteCount:number; votingRound:number; tieCount:number; pendingTieCandidates:string[]; outcome:Room["outcome"]; remainingImposters:number; }
+interface Room { id:string; code:string; status:"lobby"|"playing"|"finished"; phase:GamePhase; hostPlayerId:string; settings:GameSettings; players:Player[]; socketByPlayer:Map<string,string>; tokenHashes:Map<string,string>; roles:Record<string,PrivateRole>; word:WordEntry|null; votes:Record<string,string>; result:VoteResult|null; lastWord?:string; votingRound:number; tieCount:number; pendingTieCandidates:string[]; matchScores:Record<string,number>; outcome:"civilians"|"imposters"|null; remainingImposters:number; createdAt:number; expiresAt:number; }
+export interface PublicRoom { id:string; code:string; status:Room["status"]; phase:GamePhase; hostPlayerId:string; settings:GameSettings; players:Player[]; voteCount:number; votingRound:number; tieCount:number; pendingTieCandidates:string[]; matchScores:Record<string,number>; outcome:Room["outcome"]; remainingImposters:number; }
 const CHARS="ABCDEFGHJKLMNPQRSTUVWXYZ23456789", ROOM_TTL_MS=3*60*60*1000;
 export class RoomManager {
  private rooms=new Map<string,Room>();
@@ -9,7 +9,7 @@ export class RoomManager {
  create(nickname:string,settings:GameSettings=DEFAULT_SETTINGS,socketId:string){
   validateSettings(settings);const name=this.nickname(nickname),code=this.code(),id=randomUUID(),playerId=randomUUID(),sessionToken=randomBytes(32).toString("base64url"),now=this.now();
   const player:Player={id:playerId,name,connected:true,isHost:true,eliminated:false};
-  const room:Room={id,code,status:"lobby",phase:"lobby",hostPlayerId:playerId,settings:{...settings},players:[player],socketByPlayer:new Map([[playerId,socketId]]),tokenHashes:new Map([[playerId,this.hash(sessionToken)]]),roles:{},word:null,votes:{},result:null,votingRound:0,tieCount:0,pendingTieCandidates:[],outcome:null,remainingImposters:0,createdAt:now,expiresAt:now+ROOM_TTL_MS};
+  const room:Room={id,code,status:"lobby",phase:"lobby",hostPlayerId:playerId,settings:{...settings},players:[player],socketByPlayer:new Map([[playerId,socketId]]),tokenHashes:new Map([[playerId,this.hash(sessionToken)]]),roles:{},word:null,votes:{},result:null,votingRound:0,tieCount:0,pendingTieCandidates:[],matchScores:{},outcome:null,remainingImposters:0,createdAt:now,expiresAt:now+ROOM_TTL_MS};
   this.rooms.set(code,room);return {roomId:id,roomCode:code,playerId,sessionToken,snapshot:this.public(room)};
  }
  join(codeInput:string,nickname:string,socketId:string){
@@ -22,7 +22,7 @@ export class RoomManager {
   const room=this.get(code);if(room.status!=="lobby")throw new Error("Game already started.");if(room.hostPlayerId!==requesterId)throw new Error("Only the host can start.");
   if(room.players.length<3)throw new Error("At least 3 players are required.");if(room.players.some(p=>!p.connected))throw new Error("All players must be connected before starting.");
   room.word=chooseWord(this.words,room.lastWord);room.lastWord=room.word.word;room.roles=assignRoles(room.players,room.word,room.settings.imposterCount);
-  room.status="playing";room.phase="reveal";room.votes={};room.result=null;room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;room.players.forEach(p=>p.eliminated=false);
+  room.status="playing";room.phase="reveal";room.votes={};room.result=null;room.players.forEach(p=>{room.matchScores[p.id]??=0;});room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;room.players.forEach(p=>p.eliminated=false);
   return {snapshot:this.public(room),playerIds:room.players.map(p=>p.id)};
  }
  role(code:string,playerId:string):PrivateRole{const room=this.get(code);if(room.status!=="playing"||!room.roles[playerId])throw new Error("Role unavailable.");return {...room.roles[playerId]};}
@@ -102,7 +102,7 @@ export class RoomManager {
   const targetSocket=room.socketByPlayer.get(targetPlayerId)??null;
   room.socketByPlayer.delete(targetPlayerId);room.tokenHashes.delete(targetPlayerId);room.players=room.players.filter(p=>p.id!==targetPlayerId);delete room.roles[targetPlayerId];delete room.votes[targetPlayerId];
   for(const [voter,votedTarget] of Object.entries(room.votes))if(votedTarget===targetPlayerId)delete room.votes[voter];
-  room.pendingTieCandidates=room.pendingTieCandidates.filter(id=>id!==targetPlayerId);
+  room.pendingTieCandidates=room.pendingTieCandidates.filter(id=>id!==targetPlayerId);if(room.pendingTieCandidates.length<2&&room.tieCount===1){room.pendingTieCandidates=[];room.tieCount=0;}
   if(room.status==="playing"&&room.phase==="voting"){
    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
    if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
@@ -139,12 +139,13 @@ export class RoomManager {
   if(resolution.needsRevote){room.pendingTieCandidates=resolution.vote.leaders;room.tieCount=1;room.votes={};return;}
   room.pendingTieCandidates=[];room.tieCount=0;
   if(resolution.eliminatedPlayerId){const eliminated=room.players.find(p=>p.id===resolution.eliminatedPlayerId);if(eliminated)eliminated.eliminated=true;}
+  for(const [id,points] of Object.entries(resolution.vote.points))room.matchScores[id]=(room.matchScores[id]??0)+points;
   room.outcome=resolution.outcome;room.votingRound=resolution.votingRound+1;
   if(resolution.outcome){room.phase="finished";room.status="finished";}else room.phase="results";
  }
  private promoteHost(room:Room){const next=room.players.find(p=>p.connected);if(next){room.hostPlayerId=next.id;for(const p of room.players)p.isHost=p.id===next.id;}}
  private get(code:string){this.cleanup();const room=this.rooms.get(code.trim().toUpperCase());if(!room)throw new Error("Room not found or expired.");return room;}
- private public(room:Room):PublicRoom{return {id:room.id,code:room.code,status:room.status,phase:room.phase,hostPlayerId:room.hostPlayerId,settings:{...room.settings},players:room.players.map(p=>({...p})),voteCount:Object.keys(room.votes).length,votingRound:room.votingRound,tieCount:room.tieCount,pendingTieCandidates:[...room.pendingTieCandidates],outcome:room.outcome,remainingImposters:room.remainingImposters};}
+ private public(room:Room):PublicRoom{return {id:room.id,code:room.code,status:room.status,phase:room.phase,hostPlayerId:room.hostPlayerId,settings:{...room.settings},players:room.players.map(p=>({...p})),voteCount:Object.keys(room.votes).length,votingRound:room.votingRound,tieCount:room.tieCount,pendingTieCandidates:[...room.pendingTieCandidates],outcome:room.outcome,remainingImposters:room.remainingImposters,matchScores:{...room.matchScores}};}
  private nickname(input:string){const name=input.trim();if(!name||name.length>24)throw new Error("Nickname must contain 1–24 characters.");return name;}
  private code(){for(let i=0;i<40;i++){const code=[...randomBytes(5)].map(b=>CHARS[b%CHARS.length]).join("");if(!this.rooms.has(code))return code;}throw new Error("Could not allocate room code.");}
  private hash(token:string){return createHash("sha256").update(token).digest("hex");}
