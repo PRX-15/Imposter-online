@@ -47,6 +47,28 @@ export class RoomManager {
   if(Object.keys(room.votes).length===eligible.length)this.resolveCurrentBallot(room,eligible);
   return {voteCount:Object.keys(room.votes).length,totalEligible:eligible.length,result:room.result,snapshot:this.public(room),needsRevote:room.pendingTieCandidates.length>0,tieCandidates:[...room.pendingTieCandidates]};
  }
+ updateSettings(code:string,requesterId:string,settings:GameSettings){
+  const room=this.get(code);if(room.hostPlayerId!==requesterId)throw new Error("Only the host can change room settings.");
+  if(room.phase!=="lobby"&&room.phase!=="results"&&room.phase!=="finished")throw new Error("Settings can only be changed in the lobby or between matches.");
+  validateSettings(settings);if(settings.maxPlayers<room.players.length)throw new Error("Room capacity cannot be lower than the current player count.");
+  room.settings={...settings};return this.public(room);
+ }
+ kick(code:string,requesterId:string,targetPlayerId:string){
+  const room=this.get(code);if(room.hostPlayerId!==requesterId)throw new Error("Only the host can kick players.");
+  if(requesterId===targetPlayerId)throw new Error("The host cannot kick themselves.");
+  if(room.phase==="finished")throw new Error("This room has finished.");
+  const target=room.players.find(p=>p.id===targetPlayerId);if(!target)throw new Error("Player not found.");
+  const targetSocket=room.socketByPlayer.get(targetPlayerId)??null;
+  room.socketByPlayer.delete(targetPlayerId);room.tokenHashes.delete(targetPlayerId);room.players=room.players.filter(p=>p.id!==targetPlayerId);delete room.roles[targetPlayerId];delete room.votes[targetPlayerId];
+  for(const [voter,votedTarget] of Object.entries(room.votes))if(votedTarget===targetPlayerId)delete room.votes[voter];
+  room.pendingTieCandidates=room.pendingTieCandidates.filter(id=>id!==targetPlayerId);
+  if(room.status==="playing"&&room.phase==="voting"){
+   const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
+   if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
+   else if(eligible.length<3){room.phase="results";room.result=null;room.pendingTieCandidates=[];}
+  }
+  return {targetSocket,snapshot:this.public(room)};
+ }
  reconnect(code:string,playerId:string,token:string,socketId:string){
   const room=this.get(code),expected=room.tokenHashes.get(playerId),actual=this.hash(token);if(!expected||!this.safeEqual(expected,actual))throw new Error("Invalid reconnect token.");
   const player=room.players.find(p=>p.id===playerId);if(!player)throw new Error("Player not found.");const previous=room.socketByPlayer.get(playerId);if(previous&&previous!==socketId)room.socketByPlayer.delete(playerId);

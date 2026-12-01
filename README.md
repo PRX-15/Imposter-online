@@ -91,6 +91,15 @@ Render injects `PORT`; the server uses it automatically. Keep the service root d
 
 The server must run as a Render Web Service, not a serverless function, for Socket.IO connections. The Free instance may spin down while idle and may have cold-start delay. This is an inherent availability limitation of the selected free tier; the application must not assume always-on service.
 
+## Implemented foundation (current branch)
+
+- Room capacity is configurable within the 3–20 player range, and settings are validated server-side.
+- Host-only room setting updates are supported in the lobby and between matches.
+- Host kick requests are server-authorized and invalidate kicked players’ session tokens.
+- Disconnections remove players and transfer host control to the first remaining connected player.
+
+The current web UI does not yet expose all of these controls; frontend work is scheduled in the later implementation phases.
+
 ## Current technical limitations
 
 - Active rooms are stored in server process memory. A server restart, redeploy or instance replacement loses active rooms.
