@@ -153,6 +153,7 @@ export class RoomManager {
    if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
    else if(eligible.length<3){room.phase="results";room.result=null;room.pendingTieCandidates=[];}
   }
+  if(room.phase==="finished"&&room.outcome){room.votes={};room.pendingTieCandidates=[];room.tieCount=0;}
   return {targetSocket,snapshot:this.public(room)};
  }
  disconnect(socketId:string){
@@ -171,6 +172,7 @@ export class RoomManager {
     if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
     else if(eligible.length<3){room.phase="results";room.result=null;room.pendingTieCandidates=[];}
    }
+   if(room.phase==="finished"&&room.outcome){room.votes={};room.pendingTieCandidates=[];room.tieCount=0;}
    return {code:room.code,snapshot:this.public(room)};
   }return null;
  }
