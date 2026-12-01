@@ -29,14 +29,27 @@ export class RoomManager {
  socketFor(code:string,playerId:string){return this.get(code).socketByPlayer.get(playerId)??"";}
  transition(code:string,requesterId:string,next:GamePhase){
   const room=this.get(code);if(room.hostPlayerId!==requesterId)throw new Error("Only the host can change phase.");
-  const allowed:Record<GamePhase,GamePhase[]>={lobby:["reveal"],reveal:["discussion"],discussion:["voting"],voting:[],results:["finished","reveal"],finished:["lobby"]};
+  const allowed:Record<GamePhase,GamePhase[]>={lobby:["reveal"],reveal:["discussion"],discussion:["voting"],voting:["results"],results:["reveal","finished"],finished:["lobby"]};
   if(!allowed[room.phase].includes(next))throw new Error("Invalid phase transition.");
-  if(room.phase==="voting"&&next==="results"&&Object.keys(room.votes).length!==room.players.filter(p=>!p.eliminated).length)throw new Error("Voting cannot end until every eligible player has voted.");
+  
   if(next==="voting"){room.votes={};room.pendingTieCandidates=[];room.tieCount=0;if(room.votingRound===0)room.votingRound=1;}
+  if(room.phase==="voting"&&next==="results"){
+   const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
+   if(eligible.length<3)throw new Error("At least three eligible players are required to resolve voting.");
+   if(eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
+   else {
+    const totals:Record<string,number>=Object.fromEntries(eligible.map(id=>[id,0]));
+    for(const [voter,target] of Object.entries(room.votes))if(eligible.includes(voter)&&eligible.includes(target)&&voter!==target)totals[target]++;
+    const highest=Math.max(0,...Object.values(totals));
+    const leaders=eligible.filter(id=>totals[id]===highest&&highest>0);
+    room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
+    room.pendingTieCandidates=[];room.tieCount=0;
+   }
+  }
   if(next==="reveal"){
-   if(!room.word)throw new Error("The match has no assigned word.");
+   room.word=chooseWord(this.words,room.lastWord);room.lastWord=room.word.word;
    room.players.forEach(p=>p.eliminated=false);room.roles=assignRoles(room.players,room.word,room.settings.imposterCount);
-   room.result=null;room.votes={};room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;
+   room.result=null;room.votes={};room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;room.status="playing";
   }
   room.phase=next;if(next==="finished")room.status="finished";return this.public(room);
  }
