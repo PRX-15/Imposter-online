@@ -69,7 +69,7 @@ export default function HomePage(){
  async function vote(){if(!room||!target)return;const r=await emit("game:vote",{code:room.code,voterId:playerId,targetId:target});if(!r.ok)setError(r.error??"Vote rejected.");else{setHasVoted(true);setTarget("");}}
  async function updateSettings(){if(!room)return;const settings={...room.settings,maxPlayers:capacity,imposterCount:imposters,mode,discussionSeconds,votingSeconds,anonymousVoting};const r=await emit<{snapshot:Room}>("room:settings",{code:room.code,playerId,settings});if(!r.ok)setError(r.error??"Settings update failed.");else setRoom(r.snapshot);}
  async function kick(id:string){if(!room)return;const r=await emit("room:kick",{code:room.code,playerId,targetPlayerId:id});if(!r.ok)setError(r.error??"Could not kick player.");}
- async function leave(){socket?.disconnect();window.localStorage.removeItem(SESSION_KEY);setRoom(null);setPlayerId("");setPrivateRole(null);setScreen("home");setError("");}
+ async function leave(){socket?.disconnect();window.localStorage.removeItem(SESSION_KEY);setRoom(null);setPlayerId("");setPrivateRole(null);setResult(null);setHasVoted(false);setTarget("");setChat([]);setMessage("");setRevoteCandidates([]);setServerDeadline(null);setTimeLeft(null);setScreen("home");setError("");}
  async function sendMessage(){if(!room||!message.trim())return;const cleaned=message.trim();const r=await emit("chat:send",{code:room.code,playerId,message:cleaned});if(!r.ok)setError(r.error??"Message rejected.");else setMessage("");}
  return <main className="shell">
   <header className="topbar"><button className="brand" onClick={()=>void leave()}>◈ IMPOSTER ONLINE</button><span className="pill">{connected?"● CONNECTED":"○ CONNECTING"}</span></header>
