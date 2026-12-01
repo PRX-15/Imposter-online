@@ -65,31 +65,59 @@ export class RoomManager {
   const room=this.get(code);
   const allowed:Record<GamePhase,GamePhase[]>={lobby:["reveal"],reveal:["discussion"],discussion:["voting"],voting:["results"],results:["discussion","finished"],finished:["lobby"]};
   if(!allowed[room.phase].includes(next))return this.public(room);
+
   if(next==="voting"){
    room.votes={};
    if(room.votingRound===0)room.votingRound=1;
+   room.phase="voting";
+   return this.public(room);
   }
-  if(next==="discussion"&&room.phase==="results"){room.result=null;room.votes={};room.pendingTieCandidates=[];room.tieCount=0;}
-  if(next==="results"&&room.phase==="voting"){
+
+  if(room.phase==="discussion"&&next==="voting"){
+   room.votes={};
+   if(room.votingRound===0)room.votingRound=1;
+   room.phase="voting";
+   return this.public(room);
+  }
+
+  if(room.phase==="voting"&&next==="results"){
    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
-   if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
-   else {
-    const totals:Record<string,number>=Object.fromEntries(eligible.map(id=>[id,0]));
-    for(const [voter,target] of Object.entries(room.votes))if(eligible.includes(voter)&&eligible.includes(target)&&voter!==target)totals[target]++;
-    const highest=Math.max(0,...Object.values(totals));
-    const leaders=eligible.filter(id=>totals[id]===highest&&highest>0);
-    room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
-    room.pendingTieCandidates=[];room.tieCount=0;
-    room.votingRound+=1;
-    if(room.votingRound>room.settings.imposterCount+2){room.outcome="imposters";room.status="finished";room.phase="finished";}
-    else room.phase="results";
+   if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id))){
+    this.resolveCurrentBallot(room,eligible);
+    return this.public(room);
    }
+
+   // Timed voting ends with abstentions; absent votes are never fabricated.
+   const totals:Record<string,number>=Object.fromEntries(eligible.map(id=>[id,0]));
+   for(const [voter,target] of Object.entries(room.votes)){
+    if(eligible.includes(voter)&&eligible.includes(target)&&voter!==target)totals[target]++;
+   }
+   const highest=Math.max(0,...Object.values(totals));
+   const leaders=eligible.filter(id=>totals[id]===highest&&highest>0);
+   room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
+   room.pendingTieCandidates=[];room.tieCount=0;
+   room.votingRound+=1;
+   if(room.votingRound>room.settings.imposterCount+2){
+    room.outcome="imposters";room.status="finished";room.phase="finished";
+   }else{
+    room.phase="results";
+   }
+   return this.public(room);
   }
-  }else{
-   room.phase=next;
-   if(next==="finished")room.status="finished";
-   if(next==="lobby")this.resetToLobby(room);
+
+  if(room.phase==="results"&&next==="discussion"){
+   room.result=null;room.votes={};room.pendingTieCandidates=[];room.tieCount=0;
+   room.phase="discussion";
+   return this.public(room);
   }
+
+  if(next==="lobby"){
+   this.resetToLobby(room);
+   return this.public(room);
+  }
+
+  room.phase=next;
+  if(next==="finished")room.status="finished";
   return this.public(room);
  }
  chatMessage(code:string,playerId:string,message:string){
