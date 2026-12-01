@@ -111,7 +111,7 @@ export class RoomManager {
   if(room.status!=="playing"||room.settings.mode!=="text"||room.phase!=="discussion")throw new Error("Chat is only available during Text mode discussion.");
   const player=room.players.find(p=>p.id===playerId&&!p.eliminated);if(!player)throw new Error("Player cannot use chat.");
   const cleaned=message.trim();if(!cleaned||cleaned.length>280)throw new Error("Messages must contain 1–280 characters.");
-  const filtered=cleaned.replace(/(?:damn|hell|shit|fuck|bitch|bastard)/gi,word=>"•".repeat(word.length));
+  const filtered=cleaned.replace(/\\b(?:d+a+m+n+|h+e+l+l+|s+h+\\W*1+t+|f+u+c+k+|b+1+t+c+h+|b+a+s+t+a+r+d+)\\b/gi,word=>"•".repeat(word.length));
   return {playerId,name:player.name,message:filtered,at:this.now()};
  }
  updateSettings(code:string,requesterId:string,settings:GameSettings){

@@ -2,7 +2,7 @@
 
 A mobile-first, online social-deduction game. The target experience has two online play styles: **Classic** (players discuss in person while the server manages the match) and **Text** (players discuss and vote through in-game chat).
 
-> **Development status:** The repository is undergoing a multiplayer overhaul. The full target feature set is not implemented yet. Do not treat the current deployment as a completed or production-ready game.
+> **Development status:** The online multiplayer overhaul is in active implementation on `main`. Major gameplay systems are present, but consolidated test/build verification and deployment configuration are still pending. Do not treat the current deployment as production-ready.
 
 ## Stack
 
@@ -101,7 +101,7 @@ The server must run as a Render Web Service, not a serverless function, for Sock
 - Text chat is accepted only during Text-mode discussion and moderated server-side.
 - Room snapshots include a match-score ledger for rematch scoring.
 
-The web UI exposes the online room creation, two modes, timer settings, voting, and lobby controls. Server-authoritative timed phases, server-side chat filtering, host controls, and match-score storage are present in the codebase. The complete build and gameplay flow still require consolidated validation.
+The web UI exposes the online room creation, two modes, timer settings, voting, and lobby controls. Server-authoritative timed phases, server-side chat filtering, host controls, and match-score storage are present in the codebase. The gameplay flow still requires consolidated validation. In particular, CI has deliberately been deferred until the implementation pass is complete; do not infer a green build from the presence of these features.
 
 ## Current technical limitations
 

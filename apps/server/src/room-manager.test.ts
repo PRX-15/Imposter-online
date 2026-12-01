@@ -25,6 +25,22 @@ describe("room manager",()=>{
   expect(second.snapshot.outcome).toBeNull();
  });
  it("ends the match when the last imposter is eliminated",()=>{const {m,code,ids}=setup(4);const imposter=ids.find(id=>m.role(code,id).role==="imposter")!,civilians=ids.filter(id=>id!==imposter);m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);m.vote(code,imposter,civilians[0]);const result=m.vote(code,civilians[2],imposter);expect(result.snapshot.outcome).toBe("civilians");expect(result.snapshot.status).toBe("finished");});
+ it("censors abusive words on the server while preserving surrounding text",()=>{
+  const m=new RoomManager(words),host=m.create("Host",{maxPlayers:10,imposterCount:1,discussionSeconds:0,votingSeconds:0,allowLateJoin:false,mode:"text",anonymousVoting:false},"s0");
+  const ids=[host.playerId,m.join(host.roomCode,"P1","s1").playerId,m.join(host.roomCode,"P2","s2").playerId];
+  m.start(host.roomCode,host.playerId);m.transition(host.roomCode,host.playerId,"discussion");
+  const entry=m.chatMessage(host.roomCode,ids[1],"hello shit friend");
+  expect(entry.message).toBe("hello •••• friend");
+  expect(()=>m.chatMessage(host.roomCode,ids[1],"   ")).toThrow(/1–280/);
+  expect(()=>m.chatMessage(host.roomCode,ids[1],"x".repeat(281))).toThrow(/1–280/);
+ });
+ it("rejects chat in Classic mode and outside discussion",()=>{
+  const {m,host,code,ids}=setup(4);
+  expect(()=>m.chatMessage(code,ids[1],"hello")).toThrow(/Text mode/);
+  const textRoom=m.create("A",{maxPlayers:10,imposterCount:1,discussionSeconds:0,votingSeconds:0,allowLateJoin:false,mode:"text"},"t0");
+  m.join(textRoom.roomCode,"B","t1");m.join(textRoom.roomCode,"C","t2");m.start(textRoom.roomCode,textRoom.playerId);
+  expect(()=>m.chatMessage(textRoom.roomCode,textRoom.playerId,"hello")).toThrow(/discussion/);
+ });
  it("treats an incomplete timed-out ballot as abstentions without inventing votes",()=>{
   const {m,code,ids}=setup(4);
   m.vote(code,ids[0],ids[1]);
