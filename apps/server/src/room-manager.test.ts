@@ -26,6 +26,8 @@ describe("room manager",()=>{
   expect(second.snapshot.phase).toBe("results");
   expect(second.snapshot.players.every(player=>!player.eliminated)).toBe(true);
   expect(second.snapshot.outcome).toBeNull();
+  expect(second.snapshot.votingRound).toBe(2);
+  expect(Object.values(second.snapshot.matchScores).every(points=>points===0)).toBe(true);
  });
  it("ends the match when the last imposter is eliminated",()=>{const {m,code,ids}=setup(4);const imposter=ids.find(id=>m.role(code,id).role==="imposter")!,civilians=ids.filter(id=>id!==imposter);m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);m.vote(code,imposter,civilians[0]);const result=m.vote(code,civilians[2],imposter);expect(result.snapshot.outcome).toBe("civilians");expect(result.snapshot.status).toBe("finished");});
  it("censors abusive words on the server while preserving surrounding text",()=>{
