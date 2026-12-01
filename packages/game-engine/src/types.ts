@@ -39,6 +39,7 @@ export interface GameSettings {
 
 export interface PrivateRole {
   role: PlayerRole;
+  imposterNames?: string[];
   word: string | null;
   word_hi: string | null;
   hint?: string | null;
