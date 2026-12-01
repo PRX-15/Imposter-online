@@ -3,8 +3,11 @@ import {RoomManager} from "./room-manager.js";
 import type {WordEntry} from "@imposter/game-engine";
 const words:WordEntry[]=[{word:"Mango",word_hi:"आम",category:"Fruits",category_hi:"फल"},{word:"Apple",word_hi:"सेब",category:"Fruits",category_hi:"फल"}];
 function setup(count=4,imposterCount=1){
- const m=new RoomManager(words),host=m.create("Host",{maxPlayers:20,imposterCount,discussionSeconds:180,votingSeconds:120,allowLateJoin:false,mode:"classic",anonymousVoting:false},"s0");
- const joined=[host];for(let i=1;i<count;i++)joined.push(m.join(host.roomCode,`P${i}`,`s${i}`));
+ const m=new RoomManager(words);
+ const created=m.create("Host",{maxPlayers:20,imposterCount,discussionSeconds:180,votingSeconds:120,allowLateJoin:false,mode:"classic",anonymousVoting:false},"s0");
+ const host={playerId:created.playerId,roomCode:created.roomCode,roomId:created.roomId,snapshot:created.snapshot};
+ const joined:Array<{playerId:string;snapshot:typeof created.snapshot}>=[{playerId:host.playerId,snapshot:host.snapshot}];
+ for(let i=1;i<count;i++)joined.push(m.join(host.roomCode,`P${i}`,`s${i}`));
  m.start(host.roomCode,host.playerId);m.transition(host.roomCode,host.playerId,"discussion");m.transition(host.roomCode,host.playerId,"voting");
  return {m,host,joined,code:host.roomCode,ids:joined.map(p=>p.playerId)};
 }
