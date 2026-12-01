@@ -74,14 +74,13 @@ export class RoomManager {
    if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
    else {
     const totals:Record<string,number>=Object.fromEntries(eligible.map(id=>[id,0]));
-    for(const [voter,target] of Object.entries(room.votes)){
-     if(eligible.includes(voter)&&eligible.includes(target)&&voter!==target)totals[target]++;
-    }
+    for(const [voter,target] of Object.entries(room.votes))if(eligible.includes(voter)&&eligible.includes(target)&&voter!==target)totals[target]++;
     const highest=Math.max(0,...Object.values(totals));
     const leaders=eligible.filter(id=>totals[id]===highest&&highest>0);
     room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
     room.pendingTieCandidates=[];room.tieCount=0;room.phase="results";
    }
+  }
   }else{
    room.phase=next;
    if(next==="finished")room.status="finished";
@@ -159,7 +158,7 @@ export class RoomManager {
   }
   room.pendingTieCandidates=[];room.tieCount=0;
   if(resolution.eliminatedPlayerId){const eliminated=room.players.find(p=>p.id===resolution.eliminatedPlayerId);if(eliminated)eliminated.eliminated=true;}
-  for(const [id,points] of Object.entries(resolution.vote.points))room.matchScores[id]=(room.matchScores[id]??0)+points;
+  if(resolution.eliminatedPlayerId)for(const [id,points] of Object.entries(resolution.vote.points))room.matchScores[id]=(room.matchScores[id]??0)+points;
   room.outcome=resolution.outcome;room.votingRound=resolution.votingRound+1;
   if(resolution.outcome){room.phase="finished";room.status="finished";}else room.phase="results";
  }
