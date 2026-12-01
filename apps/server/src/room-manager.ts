@@ -47,6 +47,14 @@ export class RoomManager {
   if(Object.keys(room.votes).length===eligible.length)this.resolveCurrentBallot(room,eligible);
   return {voteCount:Object.keys(room.votes).length,totalEligible:eligible.length,result:room.result,snapshot:this.public(room),needsRevote:room.pendingTieCandidates.length>0,tieCandidates:[...room.pendingTieCandidates]};
  }
+ chatMessage(code:string,playerId:string,message:string){
+  const room=this.get(code);
+  if(room.status!=="playing"||room.settings.mode!=="text"||room.phase!=="discussion")throw new Error("Chat is only available during Text mode discussion.");
+  const player=room.players.find(p=>p.id===playerId&&!p.eliminated);if(!player)throw new Error("Player cannot use chat.");
+  const cleaned=message.trim();if(!cleaned||cleaned.length>280)throw new Error("Messages must contain 1–280 characters.");
+  const filtered=cleaned.replace(/(?:damn|hell|shit|fuck|bitch|bastard)/gi,word=>"•".repeat(word.length));
+  return {playerId,name:player.name,message:filtered,at:this.now()};
+ }
  updateSettings(code:string,requesterId:string,settings:GameSettings){
   const room=this.get(code);if(room.hostPlayerId!==requesterId)throw new Error("Only the host can change room settings.");
   if(room.phase!=="lobby"&&room.phase!=="results"&&room.phase!=="finished")throw new Error("Settings can only be changed in the lobby or between matches.");
