@@ -127,16 +127,26 @@ describe("room manager",()=>{
   const civilian=ids.find(id=>m.role(code,id).role==="civilian")!;
   expect(m.role(code,civilian).imposterNames).toBeUndefined();
  });
+ it("awards points when the voted-out player is an imposter",()=>{
+  const {m,code,ids}=setup(4);
+  const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
+  const civilians=ids.filter(id=>id!==imposter);
+  m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);m.vote(code,imposter,civilians[0]);m.vote(code,civilians[2],imposter);
+  expect(m.getPublicRoom(code).matchScores[imposter]).toBe(2);
+ });
  it("allows the host to start a rematch with a different word and preserved score ledger",()=>{
   const {m,host,code,ids}=setup(4);
   const player=ids[0];
   m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[2]);m.vote(code,ids[2],ids[1]);m.vote(code,ids[3],ids[1]);
   const before=m.getPublicRoom(code).matchScores[player]??0;
+  const previousWord=m.role(code,ids[0]).word??m.role(code,ids[0]).hint;
   m.start(code,host.playerId);
   const after=m.getPublicRoom(code);
   expect(after.status).toBe("playing");
   expect(after.phase).toBe("reveal");
   expect(after.matchScores[player]).toBe(before);
+  const newPrivateRole=m.role(code,ids[0]);
+  expect(newPrivateRole.word??newPrivateRole.hint).not.toBe(previousWord);
  });
  it("requires every eligible player to vote before manual phase advancement",()=>{
   const {m,host,code,ids}=setup(4);
