@@ -6,7 +6,7 @@ describe("vote resolution",()=>{
  it("requests a revote on the first tie and reports tied leaders",()=>{const r=resolveVotingRound(["a","b","c","d"],{a:"b",b:"a",c:"d",d:"c"},["d"],1);expect(r.needsRevote).toBe(true);expect(r.vote.leaders).toEqual(["a","b","c","d"]);expect(r.outcome).toBeNull();});
  it("does not eliminate after a second tie",()=>{const r=resolveVotingRound(["a","b","c","d"],{a:"b",b:"a",c:"d",d:"c"},["d"],1,1);expect(r.needsRevote).toBe(false);expect(r.eliminatedPlayerId).toBeNull();expect(r.outcome).toBeNull();});
  it("keeps the match active while at least one imposter remains",()=>{
-  const r=resolveVotingRound(["a","b","c","d","e","f","g"],{a:"d",b:"d",c:"d",d:"a",e:"a",f:"a",g:"a"},["d","e"],1);
+  const r=resolveVotingRound(["a","b","c","d","e","f","g"],{a:"d",b:"d",c:"d",d:"a",e:"d",f:"a",g:"a"},["d","e"],1);
   expect(r.remainingImposters).toBe(1);
   expect(r.outcome).toBeNull();
  });
