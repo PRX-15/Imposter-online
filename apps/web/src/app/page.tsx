@@ -21,7 +21,9 @@ export default function HomePage(){
  const [room,setRoom]=useState<Room|null>(null),[playerId,setPlayerId]=useState(""),[privateRole,setPrivateRole]=useState<PrivateRole|null>(null);
  const [target,setTarget]=useState(""),[hasVoted,setHasVoted]=useState(false),[result,setResult]=useState<VoteResult|null>(null);
  const [error,setError]=useState(""),[timeLeft,setTimeLeft]=useState<number|null>(null),[chat,setChat]=useState<ChatEntry[]>([]),[message,setMessage]=useState("");
- const [timerKey,setTimerKey]=useState("");\n const [revoteCandidates,setRevoteCandidates]=useState<string[]>([]);\n const [serverDeadline,setServerDeadline]=useState<number|null>(null);
+ const [timerKey,setTimerKey]=useState("");
+ const [revoteCandidates,setRevoteCandidates]=useState<string[]>([]);
+ const [serverDeadline,setServerDeadline]=useState<number|null>(null);
  const isHost=!!room&&room.hostPlayerId===playerId;
  const eligible=useMemo(()=>room?.players.filter(p=>!p.eliminated)??[],[room]);
  useEffect(()=>{
@@ -33,7 +35,8 @@ export default function HomePage(){
   client.on("game:roleAssigned",(role:PrivateRole)=>setPrivateRole(role));
   client.on("game:phaseChanged",(snapshot:Room)=>{setRoom(snapshot);setHasVoted(false);setTarget("");setResult(null);if(snapshot.phase==="results"||snapshot.phase==="finished")setRevoteCandidates([]);});
   client.on("game:results",(vote:VoteResult)=>setResult(vote));
-  client.on("game:timer",(timer:{phase:GamePhase;deadline:number})=>setServerDeadline(timer.deadline));\n  client.on("game:revote",(payload:{candidates:string[]})=>{setRevoteCandidates(payload.candidates);setHasVoted(false);setTarget("");setError("Tie detected. Vote again; only tied candidates are eligible.");});
+  client.on("game:timer",(timer:{phase:GamePhase;deadline:number})=>setServerDeadline(timer.deadline));
+  client.on("game:revote",(payload:{candidates:string[]})=>{setRevoteCandidates(payload.candidates);setHasVoted(false);setTarget("");setError("Tie detected. Vote again; only tied candidates are eligible.");});
   client.on("chat:message",(entry:ChatEntry)=>setChat(list=>[...list,entry].slice(-100)));
   client.on("room:kicked",()=>{setRoom(null);setScreen("home");setError("You were removed from this room by the host.");});
   client.connect();
@@ -42,13 +45,13 @@ export default function HomePage(){
   return()=>{client.disconnect();};
  },[]);
  useEffect(()=>{
-  if(!room||(room.phase!=="discussion"&&room.phase!=="voting")){setTimeLeft(null);setTimerKey("");setServerDeadline(null);return;}
-  const phase=room.phase,duration=phase==="discussion"?room.settings.discussionSeconds:(room.settings.votingSeconds??0);
-  const key=phase+":"+room.votingRound+":"+room.tieCount+":"+duration;
-  if(duration<=0){setTimeLeft(null);setTimerKey(key);return;}
-  if(timerKey===key)return;
-  setTimerKey(key);setTimeLeft(duration);
-  const timer=window.setInterval(()=>setTimeLeft(v=>v===null?null:Math.max(0,v-1)),1000);
+  if(!room||(room.phase!=="discussion"&&room.phase!=="voting")){setTimeLeft(null);setTimerKey("");return;}
+  const duration=room.phase==="discussion"?room.settings.discussionSeconds:(room.settings.votingSeconds??0);
+  const key=room.phase+":"+room.votingRound+":"+room.tieCount+":"+duration;
+  if(duration<=0||!serverDeadline){setTimeLeft(null);setTimerKey(key);return;}
+  const update=()=>setTimeLeft(Math.max(0,Math.ceil((serverDeadline-Date.now())/1000)));
+  update();
+  const timer=window.setInterval(update,500);
   return()=>window.clearInterval(timer);
  },[room?.phase,room?.votingRound,room?.tieCount,room?.settings.discussionSeconds,room?.settings.votingSeconds,serverDeadline]);
  
@@ -86,7 +89,7 @@ export default function HomePage(){
    {room.phase==="reveal"&&!privateRole&&<div className="notice">Waiting for role delivery…</div>}
    {room.phase==="discussion"&&<><div className="notice">{timeLeft===null?"No timer · host advances":`Time remaining: ${timeLeft}s`}</div>{room.settings.mode==="classic"?<p className="subtitle">Discuss in person. The host will open voting when ready.</p>:<><div className="chatLog">{chat.map((entry,i)=><p key={i}><strong>{entry.name}: </strong>{entry.message}</p>)}</div><div className="row"><input className="input" value={message} maxLength={280} onChange={e=>setMessage(e.target.value)} placeholder="Write a clue…"/><button className="btn" onClick={()=>void sendMessage()}>SEND</button></div></>}</>}
    {room.phase==="voting"&&<>{timeLeft!==null&&<div className="notice">Voting closes in {timeLeft}s</div>}{hasVoted?<div className="notice">Vote submitted · {room.voteCount}/{eligible.length}</div>:<>{(revoteCandidates.length?eligible.filter(p=>revoteCandidates.includes(p.id)):eligible).filter(p=>p.id!==playerId).map(p=><button key={p.id} className={"voteOption "+(target===p.id?"selected":"")} onClick={()=>setTarget(p.id)}>{p.name}<span>{target===p.id?"✓":"○"}</span></button>)}<button className="btn full" disabled={!target} onClick={()=>void vote()}>SUBMIT VOTE</button></>}</>}
-   {revoteCandidates.length>0&&<div className="notice">Tie revote · candidates: {room.pendingTieCandidates.map(id=>room.players.find(p=>p.id===id)?.name).join(", ")}</div>}
+   {revoteCandidates.length>0&&<div className="notice">Tie revote · candidates: {revoteCandidates.map(id=>room.players.find(p=>p.id===id)?.name).join(", ")}</div>}
    {room.phase==="results"&&result&&<><div className="notice">{result.eliminatedPlayerId?"A player was eliminated.":"No elimination this round."} · {room.remainingImposters} imposters remain.</div><div className="playerList">{room.players.map(p=><div className="playerRow" key={p.id}><span style={{flex:1}}>{p.name}</span><span>{result.totals[p.id]??0} votes</span>{p.eliminated&&<strong>ELIMINATED</strong>}</div>)}</div></>}
    {room.status==="finished"&&<div className="notice">Match complete · winner: {room.outcome??"unknown"}</div>}
    {isHost&&<div className="actions">{room.phase==="reveal"&&<button className="btn full" onClick={()=>{setPrivateRole(null);void phase("discussion")}}>START DISCUSSION</button>}{room.phase==="discussion"&&discussionSeconds===0&&<button className="btn full" onClick={()=>void phase("voting")}>START VOTING</button>}{room.phase==="results"&&<button className="btn full" onClick={()=>{setPrivateRole(null);void phase("reveal").then(()=>{ });}}>NEXT ROUND</button>}</div>}
