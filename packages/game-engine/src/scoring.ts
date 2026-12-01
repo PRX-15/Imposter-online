@@ -21,6 +21,6 @@ export function resolveVotingRound(playerIds:string[],votes:Record<string,string
  const remainingImposters=imposterIds.length-Number(eliminatedImposter);
  const remainingCivilians=playerIds.length-imposterIds.length-Number(eliminatedPlayerId!==null&&!eliminatedImposter);
  const maxVotingRounds=imposterIds.length+2;
- const outcome:TeamOutcome=needsRevote?null:remainingImposters===0?"civilians":remainingImposters>=remainingCivilians||votingRound>maxVotingRounds?"imposters":null;
+ const outcome:TeamOutcome=needsRevote?null:remainingImposters===0?"civilians":votingRound>maxVotingRounds?"imposters":null;
  return {vote,eliminatedPlayerId,eliminatedImposter,remainingImposters,remainingCivilians,votingRound,maxVotingRounds,outcome:needsRevote?null:outcome,needsRevote};
 }
