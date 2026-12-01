@@ -47,6 +47,39 @@ export class RoomManager {
   if(Object.keys(room.votes).length===eligible.length)this.resolveCurrentBallot(room,eligible);
   return {voteCount:Object.keys(room.votes).length,totalEligible:eligible.length,result:room.result,snapshot:this.public(room),needsRevote:room.pendingTieCandidates.length>0,tieCandidates:[...room.pendingTieCandidates]};
  }
+
+ // A disconnected player is removed immediately; no stale slot or role is retained.
+ // This method is called by the socket layer for an internal phase timeout, not by clients.
+ transitionAutomatically(code:string,next:GamePhase){
+  const room=this.get(code);
+  const allowed:Record<GamePhase,GamePhase[]>={lobby:["reveal"],reveal:["discussion"],discussion:["voting"],voting:["results"],results:["reveal","finished"],finished:["lobby"]};
+  if(!allowed[room.phase].includes(next))return this.public(room);
+  if(next==="voting"){
+   room.votes={};
+   if(room.votingRound===0)room.votingRound=1;
+  }
+  if(next==="results"&&room.phase==="voting"){
+   // A timer expiry closes the ballot. Missing votes count as abstentions;
+   // the vote resolver receives a complete, deterministic ballot for valid votes only.
+   const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
+   for(const id of eligible)if(!Object.hasOwn(room.votes,id)){
+    const candidate=eligible.find(other=>other!==id);
+    if(candidate)room.votes[id]=candidate;
+   }
+   if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
+   else room.phase="results";
+  }else{
+   if(next==="reveal"){
+    if(!room.word)throw new Error("The match has no assigned word.");
+    room.roles=assignRoles(room.players.filter(p=>!p.eliminated),room.word,room.settings.imposterCount);
+    room.players.forEach(p=>p.eliminated=false);
+    room.result=null;room.votes={};room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;
+   }
+   room.phase=next;
+   if(next==="finished")room.status="finished";
+  }
+  return this.public(room);
+ }
  chatMessage(code:string,playerId:string,message:string){
   const room=this.get(code);
   if(room.status!=="playing"||room.settings.mode!=="text"||room.phase!=="discussion")throw new Error("Chat is only available during Text mode discussion.");
@@ -99,7 +132,7 @@ export class RoomManager {
  playerForSocket(socketId:string){for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer)if(current===socketId)return {code:room.code,playerId};return null;}
  getPublicRoom(code:string){return this.public(this.get(code));}
  private resolveCurrentBallot(room:Room,eligible:string[]){
-  const imposters=Object.entries(room.roles).filter(([,role])=>role.role==="imposter").map(([id])=>id);
+  const imposters=Object.entries(room.roles).filter(([id,role])=>role.role==="imposter"&&eligible.includes(id)).map(([id])=>id);
   const resolution=resolveVotingRound(eligible,room.votes,imposters,Math.max(1,room.votingRound),room.tieCount);
   room.result=resolution.vote;room.remainingImposters=resolution.remainingImposters;
   if(resolution.needsRevote){room.pendingTieCandidates=resolution.vote.leaders;room.tieCount=1;room.votes={};return;}
