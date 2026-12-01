@@ -72,8 +72,8 @@ export class RoomManager {
    room.votes={};
    if(room.votingRound===0)room.votingRound=1;
   }
-  if(next==="reveal"&&room.status==="finished"){
-   if(!room.word)throw new Error("The match has no assigned word.");
+  if(next==="reveal"){
+   room.word=chooseWord(this.words,room.lastWord);room.lastWord=room.word.word;
    room.players.forEach(p=>p.eliminated=false);
    room.roles=assignRoles(room.players,room.word,room.settings.imposterCount);
    room.result=null;room.votes={};room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;
@@ -96,10 +96,10 @@ export class RoomManager {
    }
   }else{
    if(next==="reveal"){
-    if(!room.word)throw new Error("The match has no assigned word.");
+    room.word=chooseWord(this.words,room.lastWord);room.lastWord=room.word.word;
     room.players.forEach(p=>p.eliminated=false);
     room.roles=assignRoles(room.players,room.word,room.settings.imposterCount);
-    room.result=null;room.votes={};room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;
+    room.result=null;room.votes={};room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;room.status="playing";
    }
    room.phase=next;
    if(next==="finished")room.status="finished";
@@ -159,7 +159,10 @@ export class RoomManager {
   const resolution=resolveVotingRound(eligible,room.votes,imposters,Math.max(1,room.votingRound),room.tieCount);
   room.result=resolution.vote;room.remainingImposters=resolution.remainingImposters;
   if(resolution.needsRevote){room.pendingTieCandidates=resolution.vote.leaders;room.tieCount=1;room.votes={};return;}
-  if(wasRevote&&resolution.vote.leaders.length>1){room.result={...resolution.vote,eliminatedPlayerId:null,caught:false,points:Object.fromEntries(eligible.map(id=>[id,0]))};room.pendingTieCandidates=[];room.tieCount=0;room.phase="results";return;}
+  if(wasRevote&&resolution.vote.leaders.length>1){
+   room.result={...resolution.vote,eliminatedPlayerId:null,caught:false,points:Object.fromEntries(eligible.map(id=>[id,0]))};
+   room.pendingTieCandidates=[];room.tieCount=0;room.outcome=null;room.votingRound=resolution.votingRound+1;room.phase="results";return;
+  }
   room.pendingTieCandidates=[];room.tieCount=0;
   if(resolution.eliminatedPlayerId){const eliminated=room.players.find(p=>p.id===resolution.eliminatedPlayerId);if(eliminated)eliminated.eliminated=true;}
   for(const [id,points] of Object.entries(resolution.vote.points))room.matchScores[id]=(room.matchScores[id]??0)+points;
