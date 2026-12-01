@@ -105,7 +105,7 @@ export class RoomManager {
  kick(code:string,requesterId:string,targetPlayerId:string){
   const room=this.get(code);if(room.hostPlayerId!==requesterId)throw new Error("Only the host can kick players.");
   if(requesterId===targetPlayerId)throw new Error("The host cannot kick themselves.");
-  if(room.phase==="finished")throw new Error("This room has finished.");
+  if(room.phase!=="lobby"&&room.phase!=="results")throw new Error("Players can only be kicked in the lobby or between rounds.");
   const target=room.players.find(p=>p.id===targetPlayerId);if(!target)throw new Error("Player not found.");
   const targetSocket=room.socketByPlayer.get(targetPlayerId)??null;
   const removedImposter=room.roles[targetPlayerId]?.role==="imposter"&&!target.eliminated;
