@@ -33,7 +33,7 @@ export class RoomManager {
   if(!allowed[room.phase].includes(next))throw new Error("Invalid phase transition.");
   
   if(next==="voting"){room.votes={};room.pendingTieCandidates=[];room.tieCount=0;if(room.votingRound===0)room.votingRound=1;}
-  if(room.phase==="voting"&&next==="results"){
+  if(next==="results"){
    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
    if(eligible.length<3)throw new Error("At least three eligible players are required to resolve voting.");
    if(!eligible.every(id=>Object.hasOwn(room.votes,id)))throw new Error("Voting cannot end until every eligible player has voted.");
@@ -80,7 +80,7 @@ export class RoomManager {
    return this.public(room);
   }
 
-  if(room.phase==="voting"&&next==="results"){
+  if(next==="results"){
    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
    if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id))){
     this.resolveCurrentBallot(room,eligible);
