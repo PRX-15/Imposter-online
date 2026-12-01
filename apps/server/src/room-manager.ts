@@ -112,9 +112,14 @@ export class RoomManager {
   if(room.phase==="finished")throw new Error("This room has finished.");
   const target=room.players.find(p=>p.id===targetPlayerId);if(!target)throw new Error("Player not found.");
   const targetSocket=room.socketByPlayer.get(targetPlayerId)??null;
+  const removedImposter=room.roles[targetPlayerId]?.role==="imposter"&&!target.eliminated;
   room.socketByPlayer.delete(targetPlayerId);room.players=room.players.filter(p=>p.id!==targetPlayerId);delete room.roles[targetPlayerId];delete room.votes[targetPlayerId];
+  if(room.status==="playing"&&removedImposter)room.remainingImposters=Math.max(0,room.remainingImposters-1);
   for(const [voter,votedTarget] of Object.entries(room.votes))if(votedTarget===targetPlayerId)delete room.votes[voter];
   room.pendingTieCandidates=room.pendingTieCandidates.filter(id=>id!==targetPlayerId);if(room.pendingTieCandidates.length<2&&room.tieCount===1){room.pendingTieCandidates=[];room.tieCount=0;}
+  if(room.players.length===0){this.rooms.delete(room.code);return {targetSocket,snapshot:this.public(room)};}
+  if(room.status==="playing"&&room.remainingImposters===0){room.outcome="civilians";room.phase="finished";room.status="finished";}
+  if(room.status==="playing"&&room.players.length<3){this.resetToLobby(room);}
   if(room.status==="playing"&&room.phase==="voting"){
    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
    if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
@@ -124,9 +129,15 @@ export class RoomManager {
  }
  disconnect(socketId:string){
   for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer){if(current!==socketId)continue;
+   const player=room.players.find(p=>p.id===playerId);
+   const removedImposter=room.roles[playerId]?.role==="imposter"&&!!player&&!player.eliminated;
    room.socketByPlayer.delete(playerId);room.players=room.players.filter(p=>p.id!==playerId);delete room.roles[playerId];delete room.votes[playerId];
+   if(room.status==="playing"&&removedImposter)room.remainingImposters=Math.max(0,room.remainingImposters-1);
    for(const [voter,target] of Object.entries(room.votes))if(target===playerId)delete room.votes[voter];
    room.pendingTieCandidates=room.pendingTieCandidates.filter(id=>id!==playerId);if(playerId===room.hostPlayerId)this.promoteHost(room);
+   if(room.players.length===0){this.rooms.delete(room.code);return null;}
+   if(room.status==="playing"&&room.remainingImposters===0){room.outcome="civilians";room.phase="finished";room.status="finished";}
+   if(room.status==="playing"&&room.players.length<3){this.resetToLobby(room);}
    if(room.status==="playing"&&room.phase==="voting"){
     const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
     if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
@@ -154,6 +165,10 @@ export class RoomManager {
   for(const [id,points] of Object.entries(resolution.vote.points))room.matchScores[id]=(room.matchScores[id]??0)+points;
   room.outcome=resolution.outcome;room.votingRound=resolution.votingRound+1;
   if(resolution.outcome){room.phase="finished";room.status="finished";}else room.phase="results";
+ }
+ private resetToLobby(room:Room){
+  room.status="lobby";room.phase="lobby";room.roles={};room.word=null;room.votes={};room.result=null;room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=0;
+  room.players.forEach(p=>p.eliminated=false);
  }
  private promoteHost(room:Room){const next=room.players.find(p=>p.connected);if(next){room.hostPlayerId=next.id;for(const p of room.players)p.isHost=p.id===next.id;}}
  private get(code:string){this.cleanup();const room=this.rooms.get(code.trim().toUpperCase());if(!room)throw new Error("Room not found or expired.");return room;}
