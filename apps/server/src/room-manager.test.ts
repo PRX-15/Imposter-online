@@ -15,6 +15,15 @@ describe("room manager",()=>{
  it("rejects invalid reconnect tokens",()=>{const {m,host,code}=setup();expect(()=>m.reconnect(code,host.playerId,"bad","new")).toThrow(/token/);});
  it("removes disconnected players immediately and invalidates reconnect",()=>{const {m,code,joined}=setup();const player=joined[3];m.disconnect("s3");expect(m.getPublicRoom(code).players.map(p=>p.id)).not.toContain(player.playerId);expect(()=>m.reconnect(code,player.playerId,player.sessionToken,"new")).toThrow(/token/);});
  it("uses the engine's tie rule and restricts the revote to tied candidates",()=>{const {m,code,ids}=setup(4);m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[0]);m.vote(code,ids[2],ids[3]);const tie=m.vote(code,ids[3],ids[2]);expect(tie.needsRevote).toBe(true);expect(tie.tieCandidates).toHaveLength(4);expect(tie.snapshot.phase).toBe("voting");expect(tie.snapshot.voteCount).toBe(0);});
+ it("does not eliminate anyone after a second tied ballot",()=>{
+  const {m,code,ids}=setup(4);
+  m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[0]);m.vote(code,ids[2],ids[3]);const first=m.vote(code,ids[3],ids[2]);
+  expect(first.needsRevote).toBe(true);
+  m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[0]);m.vote(code,ids[2],ids[3]);const second=m.vote(code,ids[3],ids[2]);
+  expect(second.snapshot.phase).toBe("results");
+  expect(second.snapshot.players.every(player=>!player.eliminated)).toBe(true);
+  expect(second.snapshot.outcome).toBeNull();
+ });
  it("ends the match when the last imposter is eliminated",()=>{const {m,code,ids}=setup(4);const imposter=ids.find(id=>m.role(code,id).role==="imposter")!,civilians=ids.filter(id=>id!==imposter);m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);m.vote(code,imposter,civilians[0]);const result=m.vote(code,civilians[2],imposter);expect(result.snapshot.outcome).toBe("civilians");expect(result.snapshot.status).toBe("finished");});
  it("treats an incomplete timed-out ballot as abstentions without inventing votes",()=>{
   const {m,code,ids}=setup(4);
