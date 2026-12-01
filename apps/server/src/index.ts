@@ -66,8 +66,8 @@ io.on("connection",socket=>{
  on("game:start",(data:{code:string;playerId:string},ack)=>{
   try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");
    clearPhaseTimer(data.code.toUpperCase());const started=rooms.start(data.code,data.playerId);ack?.({ok:true,snapshot:started.snapshot});
-   for(const playerId of started.playerIds){const target=rooms.socketFor(data.code,playerId);if(target)io.to(target).emit("game:roleAssigned",rooms.role(data.code,playerId));}
    io.to(data.code.toUpperCase()).emit("game:started",started.snapshot);
+   for(const playerId of started.playerIds){const target=rooms.socketFor(data.code,playerId);if(target)io.to(target).emit("game:roleAssigned",rooms.role(data.code,playerId));}
   }catch(e){fail(ack,e);}
  });
  on("game:role",(data:{code:string;playerId:string},ack)=>{
@@ -76,7 +76,7 @@ io.on("connection",socket=>{
  });
  on("game:phase",(data:{code:string;playerId:string;phase:GamePhase},ack)=>{
   try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");
-   const snapshot=rooms.transition(data.code,data.playerId,data.phase);armPhaseTimer(data.code.toUpperCase(),snapshot);io.to(data.code.toUpperCase()).emit("game:phaseChanged",snapshot);ack?.({ok:true,snapshot});
+   const snapshot=rooms.transition(data.code,data.playerId,data.phase);armPhaseTimer(data.code.toUpperCase(),snapshot);io.to(data.code.toUpperCase()).emit("game:phaseChanged",snapshot);if(snapshot.phase==="reveal"){for(const player of snapshot.players){const target=rooms.socketFor(data.code,player.id);if(target)io.to(target).emit("game:roleAssigned",rooms.role(data.code,player.id));}}if(snapshot.phase==="results"){const result=rooms.resultForPublic(data.code);if(result)io.to(data.code.toUpperCase()).emit("game:results",result);}ack?.({ok:true,snapshot});
   }catch(e){fail(ack,e);}
  });
  on("game:vote",(data:{code:string;voterId:string;targetId:string},ack)=>{
