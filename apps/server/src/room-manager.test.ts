@@ -55,6 +55,23 @@ describe("room manager",()=>{
   expect(result?.eliminatedPlayerId).toBeNull();
   expect(result?.points).toEqual({[ids[0]]:0,[ids[1]]:0,[ids[2]]:0,[ids[3]]:0});
  });
+ it("keeps roles and the secret word stable between voting rounds",()=>{
+  const {m,host,code,ids}=setup(4);
+  const roles=ids.map(id=>m.role(code,id).role);
+  const wordsBefore=ids.map(id=>m.role(code,id).word);
+  m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[2]);m.vote(code,ids[2],ids[1]);m.vote(code,ids[3],ids[1]);
+  expect(m.getPublicRoom(code).phase).toBe("results");
+  m.transition(code,host.playerId,"discussion");
+  expect(ids.map(id=>m.role(code,id).role)).toEqual(roles);
+  expect(ids.map(id=>m.role(code,id).word)).toEqual(wordsBefore);
+ });
+ it("includes teammate names only in private imposter roles",()=>{
+  const {m,code,ids}=setup(7,2);
+  const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
+  expect(m.role(code,imposter).imposterNames).toHaveLength(1);
+  const civilian=ids.find(id=>m.role(code,id).role==="civilian")!;
+  expect(m.role(code,civilian).imposterNames).toBeUndefined();
+ });
  it("allows the host to start a rematch with a different word and preserved score ledger",()=>{
   const {m,host,code,ids}=setup(4);
   const player=ids[0];
