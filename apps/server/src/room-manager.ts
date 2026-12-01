@@ -1,22 +1,22 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { assignRoles, chooseWord, DEFAULT_SETTINGS, resolveVotingRound, validateSettings, validateVote, type GameSettings, type GamePhase, type Player, type PrivateRole, type VoteResult, type WordEntry } from "@imposter/game-engine";
-interface Room { id:string; code:string; status:"lobby"|"playing"|"finished"; phase:GamePhase; hostPlayerId:string; settings:GameSettings; players:Player[]; socketByPlayer:Map<string,string>; tokenHashes:Map<string,string>; roles:Record<string,PrivateRole>; word:WordEntry|null; votes:Record<string,string>; result:VoteResult|null; lastWord?:string; votingRound:number; tieCount:number; pendingTieCandidates:string[]; matchScores:Record<string,number>; outcome:"civilians"|"imposters"|null; remainingImposters:number; createdAt:number; expiresAt:number; }
+interface Room { id:string; code:string; status:"lobby"|"playing"|"finished"; phase:GamePhase; hostPlayerId:string; settings:GameSettings; players:Player[]; socketByPlayer:Map<string,string>; roles:Record<string,PrivateRole>; word:WordEntry|null; votes:Record<string,string>; result:VoteResult|null; lastWord?:string; votingRound:number; tieCount:number; pendingTieCandidates:string[]; matchScores:Record<string,number>; outcome:"civilians"|"imposters"|null; remainingImposters:number; createdAt:number; expiresAt:number; }
 export interface PublicRoom { id:string; code:string; status:Room["status"]; phase:GamePhase; hostPlayerId:string; settings:GameSettings; players:Player[]; voteCount:number; votingRound:number; tieCount:number; pendingTieCandidates:string[]; matchScores:Record<string,number>; outcome:Room["outcome"]; remainingImposters:number; }
 const CHARS="ABCDEFGHJKLMNPQRSTUVWXYZ23456789", ROOM_TTL_MS=3*60*60*1000;
 export class RoomManager {
  private rooms=new Map<string,Room>();
  constructor(private words:WordEntry[],private now=()=>Date.now()){}
  create(nickname:string,settings:GameSettings=DEFAULT_SETTINGS,socketId:string){
-  validateSettings(settings);const name=this.nickname(nickname),code=this.code(),id=randomUUID(),playerId=randomUUID(),sessionToken=randomBytes(32).toString("base64url"),now=this.now();
+  validateSettings(settings);const name=this.nickname(nickname),code=this.code(),id=randomUUID(),playerId=randomUUID(),now=this.now();
   const player:Player={id:playerId,name,connected:true,isHost:true,eliminated:false};
-  const room:Room={id,code,status:"lobby",phase:"lobby",hostPlayerId:playerId,settings:{...settings},players:[player],socketByPlayer:new Map([[playerId,socketId]]),tokenHashes:new Map([[playerId,this.hash(sessionToken)]]),roles:{},word:null,votes:{},result:null,votingRound:0,tieCount:0,pendingTieCandidates:[],matchScores:{},outcome:null,remainingImposters:0,createdAt:now,expiresAt:now+ROOM_TTL_MS};
-  this.rooms.set(code,room);return {roomId:id,roomCode:code,playerId,sessionToken,snapshot:this.public(room)};
+  const room:Room={id,code,status:"lobby",phase:"lobby",hostPlayerId:playerId,settings:{...settings},players:[player],socketByPlayer:new Map([[playerId,socketId]]),roles:{},word:null,votes:{},result:null,votingRound:0,tieCount:0,pendingTieCandidates:[],matchScores:{},outcome:null,remainingImposters:0,createdAt:now,expiresAt:now+ROOM_TTL_MS};
+  this.rooms.set(code,room);return {roomId:id,roomCode:code,playerId,snapshot:this.public(room)};
  }
  join(codeInput:string,nickname:string,socketId:string){
   const room=this.get(codeInput);if(room.status!=="lobby")throw new Error("Game already started.");if(room.players.length>=room.settings.maxPlayers)throw new Error("Room is full.");
   const name=this.nickname(nickname);if(room.players.some(p=>p.name.toLowerCase()===name.toLowerCase()))throw new Error("Nickname already taken.");
-  const playerId=randomUUID(),sessionToken=randomBytes(32).toString("base64url");room.players.push({id:playerId,name,connected:true,isHost:false,eliminated:false});room.socketByPlayer.set(playerId,socketId);room.tokenHashes.set(playerId,this.hash(sessionToken));
-  return {playerId,sessionToken,snapshot:this.public(room)};
+  const playerId=randomUUID();room.players.push({id:playerId,name,connected:true,isHost:false,eliminated:false});room.socketByPlayer.set(playerId,socketId);
+  return {playerId,snapshot:this.public(room)};
  }
  start(code:string,requesterId:string){
   const room=this.get(code);if(room.status!=="lobby"&&room.status!=="finished")throw new Error("Game already started.");if(room.hostPlayerId!==requesterId)throw new Error("Only the host can start.");
@@ -97,7 +97,7 @@ export class RoomManager {
   if(room.status!=="playing"||room.settings.mode!=="text"||room.phase!=="discussion")throw new Error("Chat is only available during Text mode discussion.");
   const player=room.players.find(p=>p.id===playerId&&!p.eliminated);if(!player)throw new Error("Player cannot use chat.");
   const cleaned=message.trim();if(!cleaned||cleaned.length>280)throw new Error("Messages must contain 1–280 characters.");
-  const filtered=cleaned.replace(/\\b(?:d+a+m+n+|h+e+l+l+|s+h+\\W*1+t+|f+u+c+k+|b+1+t+c+h+|b+a+s+t+a+r+d+)\\b/gi,word=>"•".repeat(word.length));
+  const filtered=cleaned.replace(/\b(?:d+a+m+n+|h+e+l+l+|s+h+[i1!]t+|f+u+c+k+|b+[i1!]t+c+h+|b+a+s+t+a+r+d+)\b/gi,word=>"•".repeat(word.length));
   return {playerId,name:player.name,message:filtered,at:this.now()};
  }
  updateSettings(code:string,requesterId:string,settings:GameSettings){
@@ -112,7 +112,7 @@ export class RoomManager {
   if(room.phase==="finished")throw new Error("This room has finished.");
   const target=room.players.find(p=>p.id===targetPlayerId);if(!target)throw new Error("Player not found.");
   const targetSocket=room.socketByPlayer.get(targetPlayerId)??null;
-  room.socketByPlayer.delete(targetPlayerId);room.tokenHashes.delete(targetPlayerId);room.players=room.players.filter(p=>p.id!==targetPlayerId);delete room.roles[targetPlayerId];delete room.votes[targetPlayerId];
+  room.socketByPlayer.delete(targetPlayerId);room.players=room.players.filter(p=>p.id!==targetPlayerId);delete room.roles[targetPlayerId];delete room.votes[targetPlayerId];
   for(const [voter,votedTarget] of Object.entries(room.votes))if(votedTarget===targetPlayerId)delete room.votes[voter];
   room.pendingTieCandidates=room.pendingTieCandidates.filter(id=>id!==targetPlayerId);if(room.pendingTieCandidates.length<2&&room.tieCount===1){room.pendingTieCandidates=[];room.tieCount=0;}
   if(room.status==="playing"&&room.phase==="voting"){
@@ -124,7 +124,7 @@ export class RoomManager {
  }
  disconnect(socketId:string){
   for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer){if(current!==socketId)continue;
-   room.socketByPlayer.delete(playerId);room.tokenHashes.delete(playerId);room.players=room.players.filter(p=>p.id!==playerId);delete room.roles[playerId];delete room.votes[playerId];
+   room.socketByPlayer.delete(playerId);room.players=room.players.filter(p=>p.id!==playerId);delete room.roles[playerId];delete room.votes[playerId];
    for(const [voter,target] of Object.entries(room.votes))if(target===playerId)delete room.votes[voter];
    room.pendingTieCandidates=room.pendingTieCandidates.filter(id=>id!==playerId);if(playerId===room.hostPlayerId)this.promoteHost(room);
    if(room.status==="playing"&&room.phase==="voting"){
@@ -160,6 +160,4 @@ export class RoomManager {
  private public(room:Room):PublicRoom{return {id:room.id,code:room.code,status:room.status,phase:room.phase,hostPlayerId:room.hostPlayerId,settings:{...room.settings},players:room.players.map(p=>({...p})),voteCount:Object.keys(room.votes).length,votingRound:room.votingRound,tieCount:room.tieCount,pendingTieCandidates:[...room.pendingTieCandidates],outcome:room.outcome,remainingImposters:room.remainingImposters,matchScores:{...room.matchScores}};}
  private nickname(input:string){const name=input.trim();if(!name||name.length>24)throw new Error("Nickname must contain 1–24 characters.");return name;}
  private code(){for(let i=0;i<40;i++){const code=[...randomBytes(5)].map(b=>CHARS[b%CHARS.length]).join("");if(!this.rooms.has(code))return code;}throw new Error("Could not allocate room code.");}
- private hash(token:string){return createHash("sha256").update(token).digest("hex");}
- private safeEqual(a:string,b:string){const x=Buffer.from(a,"hex"),y=Buffer.from(b,"hex");return x.length===y.length&&timingSafeEqual(x,y);}
 }
