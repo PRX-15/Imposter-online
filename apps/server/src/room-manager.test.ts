@@ -45,6 +45,18 @@ describe("room manager",()=>{
   expect(second.snapshot.votingRound).toBe(2);
   expect(Object.values(second.snapshot.matchScores).every(points=>points===0)).toBe(true);
  });
+ it("rejects duplicate votes and votes from eliminated players",()=>{
+  const {m,code,ids}=setup(4);
+  const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
+  const civilians=ids.filter(id=>id!==imposter);
+  m.vote(code,civilians[0],imposter);
+  expect(()=>m.vote(code,civilians[0],imposter)).toThrow(/already voted/);
+  m.vote(code,civilians[1],imposter);
+  m.vote(code,civilians[2],imposter);
+  const final=m.vote(code,imposter,civilians[0]);
+  expect(final.snapshot.phase).toBe("finished");
+  expect(()=>m.vote(code,imposter,civilians[0])).toThrow(/Voting is not open/);
+ });
  it("ends the match when the last imposter is eliminated",()=>{const {m,code,ids}=setup(4);const imposter=ids.find(id=>m.role(code,id).role==="imposter")!,civilians=ids.filter(id=>id!==imposter);m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);m.vote(code,imposter,civilians[0]);const result=m.vote(code,civilians[2],imposter);expect(result.snapshot.outcome).toBe("civilians");expect(result.snapshot.status).toBe("finished");});
  it("censors abusive words on the server while preserving surrounding text",()=>{
   const m=new RoomManager(words),host=m.create("Host",{maxPlayers:10,imposterCount:1,discussionSeconds:0,votingSeconds:0,allowLateJoin:false,mode:"text",anonymousVoting:false},"s0");
