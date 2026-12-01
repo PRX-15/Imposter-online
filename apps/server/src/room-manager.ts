@@ -34,7 +34,7 @@ export class RoomManager {
   if(next==="voting"){room.votes={};room.pendingTieCandidates=[];room.tieCount=0;if(room.votingRound===0)room.votingRound=1;}
   if(next==="reveal"){
    if(!room.word)throw new Error("The match has no assigned word.");
-   room.roles=assignRoles(room.players.filter(p=>!p.eliminated),room.word,room.settings.imposterCount);room.players.forEach(p=>p.eliminated=false);
+   room.players.forEach(p=>p.eliminated=false);room.roles=assignRoles(room.players,room.word,room.settings.imposterCount);
    room.result=null;room.votes={};room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;
   }
   room.phase=next;if(next==="finished")room.status="finished";return this.public(room);
@@ -109,11 +109,6 @@ export class RoomManager {
    else if(eligible.length<3){room.phase="results";room.result=null;room.pendingTieCandidates=[];}
   }
   return {targetSocket,snapshot:this.public(room)};
- }
- reconnect(code:string,playerId:string,token:string,socketId:string){
-  const room=this.get(code),expected=room.tokenHashes.get(playerId),actual=this.hash(token);if(!expected||!this.safeEqual(expected,actual))throw new Error("Invalid reconnect token.");
-  const player=room.players.find(p=>p.id===playerId);if(!player)throw new Error("Player not found.");const previous=room.socketByPlayer.get(playerId);if(previous&&previous!==socketId)room.socketByPlayer.delete(playerId);
-  room.socketByPlayer.set(playerId,socketId);player.connected=true;return {snapshot:this.public(room),privateRole:room.roles[playerId]??null};
  }
  disconnect(socketId:string){
   for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer){if(current!==socketId)continue;

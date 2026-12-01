@@ -9,7 +9,7 @@ export function calculateVoteResult(playerIds:string[],votes:Record<string,strin
  const totals:Record<string,number>=Object.fromEntries(playerIds.map(id=>[id,0]));
  for(const [voter,target] of Object.entries(votes)){if(!playerIds.includes(voter)||!playerIds.includes(target))throw new Error("Invalid vote.");if(voter===target)throw new Error("Players cannot vote for themselves.");totals[target]++;}
  const highest=Math.max(...Object.values(totals)),leaders=playerIds.filter(id=>totals[id]===highest),eliminatedPlayerId=leaders.length===1?leaders[0]:null;
- const points:Record<string,number>=Object.fromEntries(playerIds.map(id=>[id,0]));
+ const points:Record<string,number>=Object.fromEntries(playerIds.map(id=>[id,0]));\n if(eliminatedPlayerId)points[eliminatedPlayerId]=imposterIds.includes(eliminatedPlayerId)?2:-1;
  return {totals,leaders,caught:eliminatedPlayerId!==null&&imposterIds.includes(eliminatedPlayerId),eliminatedPlayerId,points};
 }
 export function resolveVotingRound(playerIds:string[],votes:Record<string,string>,imposterIds:string[],votingRound:number,tieCount=0):RoundResolution{
