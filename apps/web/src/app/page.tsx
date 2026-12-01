@@ -9,6 +9,7 @@ type SavedPreferences={nickname:string};
 const API_URL=process.env.NEXT_PUBLIC_GAME_SERVER_URL??"http://localhost:4000";
 const SESSION_KEY="imposter-online-session";
 const DEFAULTS:GameSettings={...DEFAULT_SETTINGS,mode:"classic",anonymousVoting:true,discussionSeconds:180,votingSeconds:120,allowLateJoin:false};
+function timerDefaults(playerCount:number){return playerCount<=5?{discussion:90,voting:45}:playerCount<=10?{discussion:180,voting:90}:playerCount<=15?{discussion:240,voting:120}:{discussion:300,voting:180};}
 
 
 export default function HomePage(){
@@ -27,10 +28,16 @@ export default function HomePage(){
  const isHost=!!room&&room.hostPlayerId===playerId;
  const eligible=useMemo(()=>room?.players.filter(p=>!p.eliminated)??[],[room]);
  useEffect(()=>{
+  if(!room||!isHost)return;
+  setCapacity(room.settings.maxPlayers);setImposters(room.settings.imposterCount);
+  setMode(room.settings.mode??"classic");setDiscussionSeconds(room.settings.discussionSeconds);
+  setVotingSeconds(room.settings.votingSeconds??0);setAnonymousVoting(room.settings.anonymousVoting??false);
+ },[room?.id,room?.hostPlayerId,room?.settings,isHost]);
+ useEffect(()=>{
   const client=io(API_URL,{transports:["websocket","polling"],autoConnect:false});setSocket(client);
   client.on("connect",()=>setConnected(true));client.on("disconnect",()=>setConnected(false));
   client.on("connect_error",()=>setError("Cannot connect to the game server. Verify the server URL."));
-  client.on("room:updated",(snapshot:Room)=>{setRoom(snapshot);if(snapshot.hostPlayerId===playerId){setCapacity(snapshot.settings.maxPlayers);setImposters(snapshot.settings.imposterCount);setMode(snapshot.settings.mode??"classic");setDiscussionSeconds(snapshot.settings.discussionSeconds);setVotingSeconds(snapshot.settings.votingSeconds??0);setAnonymousVoting(snapshot.settings.anonymousVoting??false);}});
+  client.on("room:updated",(snapshot:Room)=>setRoom(snapshot));
   client.on("game:started",(snapshot:Room)=>{setRoom(snapshot);setScreen("game");});
   client.on("game:roleAssigned",(role:PrivateRole)=>setPrivateRole(role));
   client.on("game:phaseChanged",(snapshot:Room)=>{setRoom(snapshot);setHasVoted(false);setTarget("");if(snapshot.phase!=="results"&&snapshot.phase!=="finished")setResult(null);if(snapshot.phase==="results"||snapshot.phase==="finished")setRevoteCandidates([]);if(snapshot.phase==="reveal"){setPrivateRole(null);setChat([]);}if(snapshot.phase==="lobby")setScreen("lobby");if(snapshot.phase==="discussion")setRevoteCandidates([]);});
@@ -68,7 +75,7 @@ export default function HomePage(){
   <header className="topbar"><button className="brand" onClick={()=>void leave()}>◈ IMPOSTER ONLINE</button><span className="pill">{connected?"● CONNECTED":"○ CONNECTING"}</span></header>
   {screen==="home"&&<><section className="hero"><div className="eyebrow">ONLINE SOCIAL DEDUCTION</div><h1>Find the <span className="gradient">Imposter.</span></h1><p className="subtitle">One secret word. One team of civilians. Up to four imposters.</p></section><section className="card">
    <div className="field"><label>YOUR NICKNAME</label><input className="input" value={nickname} maxLength={24} onChange={e=>setNickname(e.target.value)} placeholder="Enter nickname"/></div>
-   <div className="field"><label>ROOM CAPACITY</label><select className="select" value={capacity} onChange={e=>{const n=Number(e.target.value);setCapacity(n);setImposters(v=>Math.min(v,imposterLimitForPlayers(n)));}}>{Array.from({length:18},(_,i)=>i+3).map(n=><option key={n}>{n}</option>)}</select></div>
+   <div className="field"><label>ROOM CAPACITY</label><select className="select" value={capacity} onChange={e=>{const n=Number(e.target.value);setCapacity(n);setImposters(v=>Math.min(v,imposterLimitForPlayers(n)));const defaults=timerDefaults(n);setDiscussionSeconds(defaults.discussion);setVotingSeconds(defaults.voting);}}>{Array.from({length:18},(_,i)=>i+3).map(n=><option key={n}>{n}</option>)}</select></div>
    <div className="field"><label>IMPOSTERS · MAX {imposterLimitForPlayers(capacity)}</label><select className="select" value={imposters} onChange={e=>setImposters(Number(e.target.value))}>{Array.from({length:imposterLimitForPlayers(capacity)},(_,i)=>i+1).map(n=><option key={n}>{n}</option>)}</select></div>
    <div className="field"><label>GAME MODE</label><select className="select" value={mode} onChange={e=>setMode(e.target.value as "classic"|"text")}><option value="classic">Classic — discuss in person</option><option value="text">Text — discuss in chat</option></select></div>
    <div className="field"><label>DISCUSSION TIMER</label><select className="select" value={discussionSeconds} onChange={e=>setDiscussionSeconds(Number(e.target.value))}><option value={0}>No timer · host advances</option><option value={60}>1 minute</option><option value={120}>2 minutes</option><option value={180}>3 minutes</option><option value={300}>5 minutes</option><option value={600}>10 minutes</option><option value={1800}>30 minutes</option></select></div>
