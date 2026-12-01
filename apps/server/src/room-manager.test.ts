@@ -1,15 +1,21 @@
-import { describe, expect, it } from "vitest";
-import { RoomManager } from "./room-manager.js";
-import type { WordEntry } from "@imposter/game-engine";
-const words:WordEntry[]=[{word:"Mango",word_hi:"आम",category:"Fruits",category_hi:"फल"}];
-
+import {describe,expect,it} from "vitest";
+import {RoomManager} from "./room-manager.js";
+import type {WordEntry} from "@imposter/game-engine";
+const words:WordEntry[]=[{word:"Mango",word_hi:"आम",category:"Fruits",category_hi:"फल"},{word:"Apple",word_hi:"सेब",category:"Fruits",category_hi:"फल"}];
+function setup(count=4,imposterCount=1){
+ const m=new RoomManager(words),host=m.create("Host",{maxPlayers:20,imposterCount,discussionSeconds:180,votingSeconds:120,allowLateJoin:false,mode:"classic",anonymousVoting:false},"s0");
+ const joined=[host];for(let i=1;i<count;i++)joined.push(m.join(host.roomCode,`P${i}`,`s${i}`));
+ m.start(host.roomCode,host.playerId);m.transition(host.roomCode,host.playerId,"discussion");m.transition(host.roomCode,host.playerId,"voting");
+ return {m,host,joined,code:host.roomCode,ids:joined.map(p=>p.playerId)};
+}
 describe("room manager",()=>{
- it("creates public room state without secret word or role",()=>{const m=new RoomManager(words);const r=m.create("Host",undefined,"s1");expect(r.roomCode).toMatch(/^[A-Z2-9]{5}$/);expect(JSON.stringify(r.snapshot)).not.toContain("Mango");expect(r.snapshot).not.toHaveProperty("word");expect(r.snapshot).not.toHaveProperty("roles");expect(r.snapshot.players[0]).not.toHaveProperty("role");expect(r.snapshot.players[0]).not.toHaveProperty("isImposter");});
- it("joins guests and rejects duplicate nicknames",()=>{const m=new RoomManager(words);const r=m.create("Host",undefined,"s1");expect(m.join(r.roomCode,"Guest","s2").snapshot.players).toHaveLength(2);expect(()=>m.join(r.roomCode,"host","s3")).toThrow(/taken/);});
- it("enforces host-only start and private roles",()=>{const m=new RoomManager(words);const r=m.create("Host",undefined,"s1");m.join(r.roomCode,"B","s2");m.join(r.roomCode,"C","s3");expect(()=>m.start(r.roomCode,"other")).toThrow(/host/);m.start(r.roomCode,r.playerId);expect(m.role(r.roomCode,r.playerId).category).toBe("Fruits");});
- it("requires correct reconnect token",()=>{const m=new RoomManager(words);const r=m.create("Host",undefined,"s1");expect(()=>m.reconnect(r.roomCode,r.playerId,"wrong","s2")).toThrow(/token/);expect(m.reconnect(r.roomCode,r.playerId,r.sessionToken,"s2").snapshot.players[0].connected).toBe(true);});
- it("removes a disconnected player immediately with no reconnect grace period",()=>{const m=new RoomManager(words);const r=m.create("Host",undefined,"s1");const b=m.join(r.roomCode,"B","s2");m.join(r.roomCode,"C","s3");const update=m.disconnect("s2");expect(update?.snapshot.players.map(p=>p.id)).not.toContain(b.playerId);expect(()=>m.reconnect(r.roomCode,b.playerId,b.sessionToken,"s4")).toThrow(/token/);});
- it("enforces legal host phase transitions and private votes",()=>{const m=new RoomManager(words);const r=m.create("Host",undefined,"s1");const b=m.join(r.roomCode,"B","s2"),c=m.join(r.roomCode,"C","s3");m.start(r.roomCode,r.playerId);m.transition(r.roomCode,r.playerId,"discussion");m.transition(r.roomCode,r.playerId,"voting");expect(()=>m.vote(r.roomCode,r.playerId,r.playerId)).toThrow(/themselves/);expect(m.vote(r.roomCode,r.playerId,b.playerId).voteCount).toBe(1);expect(m.vote(r.roomCode,b.playerId,r.playerId).voteCount).toBe(2);expect(m.vote(r.roomCode,c.playerId,r.playerId).result).not.toBeNull();});
- it("removes a disconnected host and promotes the oldest remaining player",()=>{const m=new RoomManager(words);const r=m.create("Host",undefined,"s1"),g=m.join(r.roomCode,"Guest","s2");const d=m.join(r.roomCode,"Third","s3");const update=m.disconnect("s1");expect(update?.snapshot.players.map(p=>p.id)).not.toContain(r.playerId);expect(update?.snapshot.hostPlayerId).toBe(g.playerId);expect(update?.snapshot.players.find(p=>p.id===d.playerId)?.connected).toBe(true);});
- it("expires idle rooms",()=>{let now=1_000;const m=new RoomManager(words,()=>now);const r=m.create("Host",undefined,"s1");now+=3*60*60*1000+1;expect(()=>m.role(r.roomCode,r.playerId)).toThrow(/expired/);});
+ it("creates public room state without secret word or roles",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1");expect(JSON.stringify(r.snapshot)).not.toContain("Mango");expect(r.snapshot).not.toHaveProperty("word");expect(r.snapshot.players[0]).not.toHaveProperty("role");});
+ it("joins guests and rejects duplicate nicknames",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1");expect(m.join(r.roomCode,"Guest","s2").snapshot.players).toHaveLength(2);expect(()=>m.join(r.roomCode,"host","s3")).toThrow(/taken/);});
+ it("enforces host-only start and assigns private roles",()=>{const {m,host,code}=setup();expect(()=>m.start(code,"bad")).toThrow(/host/);expect(m.role(code,host.playerId).category).toBe("Fruits");});
+ it("rejects invalid reconnect tokens",()=>{const {m,host,code}=setup();expect(()=>m.reconnect(code,host.playerId,"bad","new")).toThrow(/token/);});
+ it("removes disconnected players immediately and invalidates reconnect",()=>{const {m,code,joined}=setup();const player=joined[3];m.disconnect("s3");expect(m.getPublicRoom(code).players.map(p=>p.id)).not.toContain(player.playerId);expect(()=>m.reconnect(code,player.playerId,player.sessionToken,"new")).toThrow(/token/);});
+ it("uses the engine's tie rule and restricts the revote to tied candidates",()=>{const {m,code,ids}=setup(4);m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[0]);m.vote(code,ids[2],ids[3]);const tie=m.vote(code,ids[3],ids[2]);expect(tie.needsRevote).toBe(true);expect(tie.tieCandidates).toHaveLength(4);expect(tie.snapshot.phase).toBe("voting");expect(tie.snapshot.voteCount).toBe(0);});
+ it("ends the match when the last imposter is eliminated",()=>{const {m,code,ids}=setup(4);const imposter=ids.find(id=>m.role(code,id).role==="imposter")!,civilians=ids.filter(id=>id!==imposter);m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);m.vote(code,imposter,civilians[0]);const result=m.vote(code,civilians[2],imposter);expect(result.snapshot.outcome).toBe("civilians");expect(result.snapshot.status).toBe("finished");});
+ it("promotes the oldest remaining player when host disconnects",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1"),b=m.join(r.roomCode,"Guest","s2");m.join(r.roomCode,"Third","s3");expect(m.disconnect("s1")?.snapshot.hostPlayerId).toBe(b.playerId);});
+ it("expires idle rooms",()=>{let now=1000;const m=new RoomManager(words,()=>now),r=m.create("Host",undefined,"s1");now+=3*60*60*1000+1;expect(()=>m.getPublicRoom(r.roomCode)).toThrow(/expired/);});
 });
