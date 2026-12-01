@@ -62,12 +62,12 @@ describe("room manager",()=>{
   const firstImposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const civilians=ids.filter(id=>id!==firstImposter);
   // Force repeated no-elimination rounds while preserving roles/word.
-  for(let round=1;round<=3;round++){
+  for(let round=1;round<=4;round++){
    m.vote(code,civilians[0],civilians[1]);
    m.vote(code,civilians[1],civilians[0]);
    m.vote(code,civilians[2],civilians[1]);
    const last=m.vote(code,firstImposter,civilians[0]);
-   if(round<3){expect(last.snapshot.phase).toBe("results");m.transition(code,host.playerId,"discussion");m.transition(code,host.playerId,"voting");}
+   if(round<4){expect(last.snapshot.phase).toBe("results");m.transition(code,host.playerId,"discussion");m.transition(code,host.playerId,"voting");}
    else expect(last.snapshot.outcome).toBe("imposters");
   }
  });
