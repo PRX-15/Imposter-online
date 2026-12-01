@@ -62,8 +62,9 @@ The agreed target scope is:
 - Two online modes: Classic discussion (in-person) and Text discussion/chat.
 - Optional discussion and voting timers. Timed phases should advance automatically; untimed phases are advanced manually by the host.
 - Anonymous voting is configurable; when enabled, individual vote totals are not shown in the results UI. A tied vote is repeated among the tied candidates; a second tie causes no elimination.
-- Disconnected players are removed immediately. There is no reconnect or grace period; they must join again as a new player. If an active imposter leaves, their departure counts as removal from the imposter team. If fewer than three players remain, the room returns to its lobby.
+- Disconnected players are removed immediately. There is no reconnect or grace period; they must join again as a new player. An active imposter departure updates the remaining-imposter count. If fewer than three players remain, the match resets to the lobby.
 - Match scores should accumulate across rematches in the same room.
+- The same word and roles persist through voting rounds in one match; only a rematch assigns a new word and new roles.
 
 These are target requirements, not a claim that every item is already implemented. See the current source and CI status before relying on any individual feature.
 
@@ -95,7 +96,7 @@ The server must run as a Render Web Service, not a serverless function, for Sock
 
 - Room capacity is configurable within the 3–20 player range, and settings are validated server-side.
 - Host-only room setting updates are supported in the lobby and between rounds/matches.
-- Host kick requests are server-authorized and invalidate kicked players’ session tokens.
+- Host kick requests are server-authorized and immediately remove the target from the room.
 - Disconnections remove players immediately and transfer host control to the first remaining connected player.
 - Server-side automatic phase timers are wired for discussion and voting; clients receive the server deadline.
 - Text chat is accepted only during Text-mode discussion and moderated server-side.

@@ -54,6 +54,7 @@ export interface VoteResult {
   caught: boolean;
   eliminatedPlayerId: string | null;
   points: Record<string, number>;
+  votes?: Record<string, string>;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
