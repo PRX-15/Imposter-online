@@ -34,7 +34,9 @@ function armPhaseTimer(code:string,snapshot:{phase:GamePhase;settings:GameSettin
    if(updated.phase==="results"||updated.phase==="finished"){
     const result=rooms.resultForPublic(code);if(result)io.to(code).emit("game:results",result);
    }
+   if(updated.phase==="lobby")io.to(code).emit("room:updated",updated);
    if(updated.phase==="voting")armPhaseTimer(code,{...updated,phase:"voting"});
+   else if(updated.phase!=="discussion")clearPhaseTimer(code);
   }catch(error){console.error("Automatic phase transition failed:",error);}
  },duration*1000);
  timer.unref();phaseTimers.set(code,timer);
