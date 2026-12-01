@@ -59,15 +59,20 @@ export class RoomManager {
    if(room.votingRound===0)room.votingRound=1;
   }
   if(next==="results"&&room.phase==="voting"){
-   // A timer expiry closes the ballot. Missing votes count as abstentions;
-   // the vote resolver receives a complete, deterministic ballot for valid votes only.
+   // A timer closes the ballot without manufacturing votes for players who did not vote.
+   // An incomplete ballot produces no elimination; submitted votes remain visible in the result tally.
    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
-   for(const id of eligible)if(!Object.hasOwn(room.votes,id)){
-    const candidate=eligible.find(other=>other!==id);
-    if(candidate)room.votes[id]=candidate;
-   }
    if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
-   else {room.result=null;room.pendingTieCandidates=[];room.tieCount=0;room.phase="results";}
+   else {
+    const totals:Record<string,number>=Object.fromEntries(eligible.map(id=>[id,0]));
+    for(const [voter,target] of Object.entries(room.votes)){
+     if(eligible.includes(voter)&&eligible.includes(target)&&voter!==target)totals[target]++;
+    }
+    const highest=Math.max(0,...Object.values(totals));
+    const leaders=eligible.filter(id=>totals[id]===highest&&highest>0);
+    room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
+    room.pendingTieCandidates=[];room.tieCount=0;room.phase="results";
+   }
   }else{
    if(next==="reveal"){
     if(!room.word)throw new Error("The match has no assigned word.");
