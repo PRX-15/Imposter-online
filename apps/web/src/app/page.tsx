@@ -37,7 +37,7 @@ export default function HomePage(){
   const client=io(API_URL,{transports:["websocket","polling"],autoConnect:false});setSocket(client);
   client.on("connect",()=>setConnected(true));client.on("disconnect",()=>setConnected(false));
   client.on("connect_error",()=>setError("Cannot connect to the game server. Verify the server URL."));
-  client.on("room:updated",(snapshot:Room)=>setRoom(snapshot));
+  client.on("room:updated",(snapshot:Room)=>{setRoom(snapshot);setResult(current=>snapshot.phase==="results"&&current?current:null);setTarget("");setHasVoted(false);if(snapshot.phase==="lobby"){setPrivateRole(null);setChat([]);setMessage("");setRevoteCandidates([]);setServerDeadline(null);setScreen("lobby");}});
   client.on("game:started",(snapshot:Room)=>{setRoom(snapshot);setScreen("game");});
   client.on("game:roleAssigned",(role:PrivateRole)=>setPrivateRole(role));
   client.on("game:phaseChanged",(snapshot:Room)=>{setRoom(snapshot);setHasVoted(false);setTarget("");if(snapshot.phase!=="results"&&snapshot.phase!=="finished")setResult(null);if(snapshot.phase==="results"||snapshot.phase==="finished")setRevoteCandidates([]);if(snapshot.phase==="reveal"){setPrivateRole(null);setChat([]);}if(snapshot.phase==="lobby"){setScreen("lobby");setPrivateRole(null);setResult(null);setChat([]);setMessage("");setRevoteCandidates([]);setServerDeadline(null);}if(snapshot.phase==="discussion"){setRevoteCandidates([]);setMessage("");}});
