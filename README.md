@@ -62,7 +62,7 @@ The agreed target scope is:
 - Two online modes: Classic discussion (in-person) and Text discussion/chat.
 - Optional discussion and voting timers. Timed phases should advance automatically; untimed phases are advanced manually by the host.
 - Anonymous voting is configurable; when enabled, individual vote totals are not shown in the results UI. A tied vote is repeated among the tied candidates; a second tie causes no elimination.
-- Disconnected players are removed immediately. They do not regain their old place or role by reconnecting; they must join again as a new player.
+- Disconnected players are removed immediately. There is no reconnect or grace period; they must join again as a new player. If an active imposter leaves, their departure counts as removal from the imposter team. If fewer than three players remain, the room returns to its lobby.
 - Match scores should accumulate across rematches in the same room.
 
 These are target requirements, not a claim that every item is already implemented. See the current source and CI status before relying on any individual feature.
