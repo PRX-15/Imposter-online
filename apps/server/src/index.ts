@@ -30,7 +30,19 @@ io.on("connection",socket=>{
   try{const joined=rooms.join(data.code,data.nickname,socket.id),code=data.code.trim().toUpperCase();socket.join(code);ack?.({ok:true,...joined});io.to(code).emit("room:updated",joined.snapshot);}
   catch(e){fail(ack,e);}
  });
- on("room:settings",(data:{code:string;playerId:string;settings:GameSettings},ack)=>{\n  try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");const snapshot=rooms.updateSettings(data.code,data.playerId,data.settings);io.to(data.code.toUpperCase()).emit("room:updated",snapshot);ack?.({ok:true,snapshot});}\n  catch(e){fail(ack,e);}\n });\n on("room:kick",(data:{code:string;playerId:string;targetPlayerId:string},ack)=>{\n  try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");const kicked=rooms.kick(data.code,data.playerId,data.targetPlayerId);if(kicked.targetSocket){const target=io.sockets.sockets.get(kicked.targetSocket);target?.emit("room:kicked",{code:data.code.toUpperCase()});target?.leave(data.code.toUpperCase());target?.disconnect(true);}io.to(data.code.toUpperCase()).emit("room:updated",kicked.snapshot);ack?.({ok:true,snapshot:kicked.snapshot});}\n  catch(e){fail(ack,e);}\n });\n on("game:start",(data:{code:string;playerId:string},ack)=>{
+ on("room:settings",(data:{code:string;playerId:string;settings:GameSettings},ack)=>{
+  try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");const snapshot=rooms.updateSettings(data.code,data.playerId,data.settings);io.to(data.code.toUpperCase()).emit("room:updated",snapshot);ack?.({ok:true,snapshot});}
+  catch(e){fail(ack,e);}
+ });
+ on("room:kick",(data:{code:string;playerId:string;targetPlayerId:string},ack)=>{
+  try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");const kicked=rooms.kick(data.code,data.playerId,data.targetPlayerId);if(kicked.targetSocket){const target=io.sockets.sockets.get(kicked.targetSocket);target?.emit("room:kicked",{code:data.code.toUpperCase()});target?.leave(data.code.toUpperCase());target?.disconnect(true);}io.to(data.code.toUpperCase()).emit("room:updated",kicked.snapshot);ack?.({ok:true,snapshot:kicked.snapshot});}
+  catch(e){fail(ack,e);}
+ });
+ on("chat:send",(data:{code:string;playerId:string;message:string},ack)=>{
+  try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");const entry=rooms.chatMessage(data.code,data.playerId,data.message);io.to(data.code.toUpperCase()).emit("chat:message",entry);ack?.({ok:true});}
+  catch(e){fail(ack,e);}
+ });
+ on("game:start",(data:{code:string;playerId:string},ack)=>{
   try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");
    const started=rooms.start(data.code,data.playerId);ack?.({ok:true,snapshot:started.snapshot});
    for(const playerId of started.playerIds){const target=rooms.socketFor(data.code,playerId);if(target)io.to(target).emit("game:roleAssigned",rooms.role(data.code,playerId));}
