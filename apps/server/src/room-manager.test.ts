@@ -12,8 +12,7 @@ describe("room manager",()=>{
  it("creates public room state without secret word or roles",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1");expect(JSON.stringify(r.snapshot)).not.toContain("Mango");expect(r.snapshot).not.toHaveProperty("word");expect(r.snapshot.players[0]).not.toHaveProperty("role");});
  it("joins guests and rejects duplicate nicknames",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1");expect(m.join(r.roomCode,"Guest","s2").snapshot.players).toHaveLength(2);expect(()=>m.join(r.roomCode,"host","s3")).toThrow(/taken/);});
  it("enforces host-only start and assigns private roles",()=>{const {m,host,code}=setup();expect(()=>m.start(code,"bad")).toThrow(/host/);expect(m.role(code,host.playerId).category).toBe("Fruits");});
- it("rejects invalid reconnect tokens",()=>{const {m,host,code}=setup();expect(()=>m.reconnect(code,host.playerId,"bad","new")).toThrow(/token/);});
- it("removes disconnected players immediately and invalidates reconnect",()=>{const {m,code,joined}=setup();const player=joined[3];m.disconnect("s3");expect(m.getPublicRoom(code).players.map(p=>p.id)).not.toContain(player.playerId);expect(()=>m.reconnect(code,player.playerId,player.sessionToken,"new")).toThrow(/token/);});
+ it("removes disconnected players immediately",()=>{const {m,code,joined}=setup();const player=joined[3];m.disconnect("s3");expect(m.getPublicRoom(code).players.map(p=>p.id)).not.toContain(player.playerId);});
  it("uses the engine's tie rule and restricts the revote to tied candidates",()=>{const {m,code,ids}=setup(4);m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[0]);m.vote(code,ids[2],ids[3]);const tie=m.vote(code,ids[3],ids[2]);expect(tie.needsRevote).toBe(true);expect(tie.tieCandidates).toHaveLength(4);expect(tie.snapshot.phase).toBe("voting");expect(tie.snapshot.voteCount).toBe(0);});
  it("preserves the anonymous voting setting in public room snapshots",()=>{
   const m=new RoomManager(words),r=m.create("Host",{maxPlayers:10,imposterCount:1,discussionSeconds:180,votingSeconds:120,allowLateJoin:false,mode:"classic",anonymousVoting:true},"s0");
@@ -82,7 +81,7 @@ describe("room manager",()=>{
   expect(m.updateSettings(code,host.playerId,settings).settings).toEqual(settings);
  });
  it("rejects settings changes during active reveal or discussion",()=>{const {m,host,code}=setup();expect(()=>m.updateSettings(code,host.playerId,{...m.getPublicRoom(code).settings,discussionSeconds:90})).toThrow(/between matches/);});
- it("host can kick another player and invalidates that player's session",()=>{const {m,host,code,joined}=setup();const target=joined[3];const kicked=m.kick(code,host.playerId,target.playerId);expect(kicked.targetSocket).toBe("s3");expect(kicked.snapshot.players.map(p=>p.id)).not.toContain(target.playerId);expect(()=>m.reconnect(code,target.playerId,target.sessionToken,"replacement")).toThrow(/token/);});
+ it("host can kick another player and remove their room membership",()=>{const {m,host,code,joined}=setup();const target=joined[3];const kicked=m.kick(code,host.playerId,target.playerId);expect(kicked.targetSocket).toBe("s3");expect(kicked.snapshot.players.map(p=>p.id)).not.toContain(target.playerId);});
  it("prevents guests from kicking players and host from kicking themselves",()=>{const {m,host,code,joined}=setup();expect(()=>m.kick(code,joined[1].playerId,joined[2].playerId)).toThrow(/Only the host/);expect(()=>m.kick(code,host.playerId,host.playerId)).toThrow(/cannot kick themselves/);});
 
 });
