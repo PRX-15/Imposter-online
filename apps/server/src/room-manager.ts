@@ -25,7 +25,7 @@ export class RoomManager {
   room.status="playing";room.phase="reveal";room.votes={};room.result=null;room.players.forEach(p=>{room.matchScores[p.id]??=0;p.eliminated=false;});room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;room.players.forEach(p=>p.eliminated=false);
   return {snapshot:this.public(room),playerIds:room.players.map(p=>p.id)};
  }
- role(code:string,playerId:string):PrivateRole{const room=this.get(code);if(room.status!=="playing"||!room.roles[playerId])throw new Error("Role unavailable.");return {...room.roles[playerId]};}
+ role(code:string,playerId:string):PrivateRole{const room=this.get(code);if(room.status!=="playing"||!room.roles[playerId])throw new Error("Role unavailable.");const role={...room.roles[playerId]};if(role.role==="imposter")role.imposterNames=room.players.filter(p=>p.id!==playerId&&room.roles[p.id]?.role==="imposter").map(p=>p.name);return role;}
  socketFor(code:string,playerId:string){return this.get(code).socketByPlayer.get(playerId)??"";}
  transition(code:string,requesterId:string,next:GamePhase){
   const room=this.get(code);if(room.hostPlayerId!==requesterId)throw new Error("Only the host can change phase.");
