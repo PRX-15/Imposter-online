@@ -78,7 +78,7 @@ io.on("connection",socket=>{
  });
  on("game:phase",(data:{code:string;playerId:string;phase:GamePhase},ack)=>{
   try{const current=rooms.playerForSocket(socket.id);if(!current||current.code!==data.code.toUpperCase()||current.playerId!==data.playerId)throw new Error("Player session does not match socket.");
-   const snapshot=rooms.transition(data.code,data.playerId,data.phase);armPhaseTimer(data.code.toUpperCase(),snapshot);io.to(data.code.toUpperCase()).emit("game:phaseChanged",snapshot);if(snapshot.phase==="reveal"){for(const player of snapshot.players){const target=rooms.socketFor(data.code,player.id);if(target)io.to(target).emit("game:roleAssigned",rooms.role(data.code,player.id));}}if(snapshot.phase==="results"){const result=rooms.resultForPublic(data.code);if(result)io.to(data.code.toUpperCase()).emit("game:results",result);}ack?.({ok:true,snapshot});
+   const snapshot=rooms.transition(data.code,data.playerId,data.phase);if(snapshot.phase==="voting"||snapshot.phase==="discussion")armPhaseTimer(data.code.toUpperCase(),snapshot);else clearPhaseTimer(data.code.toUpperCase());io.to(data.code.toUpperCase()).emit("game:phaseChanged",snapshot);if(snapshot.phase==="reveal"){for(const player of snapshot.players){const target=rooms.socketFor(data.code,player.id);if(target)io.to(target).emit("game:roleAssigned",rooms.role(data.code,player.id));}}if(snapshot.phase==="results"){const result=rooms.resultForPublic(data.code);if(result)io.to(data.code.toUpperCase()).emit("game:results",result);}ack?.({ok:true,snapshot});
   }catch(e){fail(ack,e);}
  });
  on("game:vote",(data:{code:string;voterId:string;targetId:string},ack)=>{
@@ -88,7 +88,7 @@ io.on("connection",socket=>{
   }catch(e){fail(ack,e);}
  });
  
- socket.on("disconnect",()=>{eventWindows.delete(socket.id);const update=rooms.disconnect(socket.id);if(update){if(update.snapshot.status==="finished"||update.snapshot.phase==="results")clearPhaseTimer(update.code);io.to(update.code).emit("room:updated",update.snapshot);if(update.snapshot.phase==="results"&&update.snapshot.status==="playing")io.to(update.code).emit("game:phaseChanged",update.snapshot);}});
+ socket.on("disconnect",()=>{eventWindows.delete(socket.id);const update=rooms.disconnect(socket.id);if(update){if(update.snapshot.status==="finished"||update.snapshot.phase==="results")clearPhaseTimer(update.code);else if(update.snapshot.phase==="voting"&&update.snapshot.voteCount===0)armPhaseTimer(update.code,update.snapshot);io.to(update.code).emit("room:updated",update.snapshot);if(update.snapshot.phase==="results"||update.snapshot.status==="finished"){io.to(update.code).emit("game:phaseChanged",update.snapshot);const result=rooms.resultForPublic(update.code);if(result)io.to(update.code).emit("game:results",result);}}});
 });
 setInterval(()=>rooms.cleanup(),60_000).unref();
 const port=Number(process.env.PORT??4000);

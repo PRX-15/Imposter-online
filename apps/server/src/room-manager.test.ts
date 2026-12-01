@@ -15,6 +15,10 @@ describe("room manager",()=>{
  it("rejects invalid reconnect tokens",()=>{const {m,host,code}=setup();expect(()=>m.reconnect(code,host.playerId,"bad","new")).toThrow(/token/);});
  it("removes disconnected players immediately and invalidates reconnect",()=>{const {m,code,joined}=setup();const player=joined[3];m.disconnect("s3");expect(m.getPublicRoom(code).players.map(p=>p.id)).not.toContain(player.playerId);expect(()=>m.reconnect(code,player.playerId,player.sessionToken,"new")).toThrow(/token/);});
  it("uses the engine's tie rule and restricts the revote to tied candidates",()=>{const {m,code,ids}=setup(4);m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[0]);m.vote(code,ids[2],ids[3]);const tie=m.vote(code,ids[3],ids[2]);expect(tie.needsRevote).toBe(true);expect(tie.tieCandidates).toHaveLength(4);expect(tie.snapshot.phase).toBe("voting");expect(tie.snapshot.voteCount).toBe(0);});
+ it("preserves the anonymous voting setting in public room snapshots",()=>{
+  const m=new RoomManager(words),r=m.create("Host",{maxPlayers:10,imposterCount:1,discussionSeconds:180,votingSeconds:120,allowLateJoin:false,mode:"classic",anonymousVoting:true},"s0");
+  expect(r.snapshot.settings.anonymousVoting).toBe(true);
+ });
  it("does not eliminate anyone after a second tied ballot",()=>{
   const {m,code,ids}=setup(4);
   m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[0]);m.vote(code,ids[2],ids[3]);const first=m.vote(code,ids[3],ids[2]);
