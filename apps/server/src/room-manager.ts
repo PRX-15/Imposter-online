@@ -19,7 +19,7 @@ export class RoomManager {
   return {playerId,sessionToken,snapshot:this.public(room)};
  }
  start(code:string,requesterId:string){
-  const room=this.get(code);if(room.status!=="lobby")throw new Error("Game already started.");if(room.hostPlayerId!==requesterId)throw new Error("Only the host can start.");
+  const room=this.get(code);if(room.status!=="lobby"&&room.status!=="finished")throw new Error("Game already started.");if(room.hostPlayerId!==requesterId)throw new Error("Only the host can start.");
   if(room.players.length<3)throw new Error("At least 3 players are required.");if(room.players.some(p=>!p.connected))throw new Error("All players must be connected before starting.");
   room.word=chooseWord(this.words,room.lastWord);room.lastWord=room.word.word;room.roles=assignRoles(room.players,room.word,room.settings.imposterCount);
   room.status="playing";room.phase="reveal";room.votes={};room.result=null;room.players.forEach(p=>{room.matchScores[p.id]??=0;p.eliminated=false;});room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;room.players.forEach(p=>p.eliminated=false);
@@ -31,6 +31,7 @@ export class RoomManager {
   const room=this.get(code);if(room.hostPlayerId!==requesterId)throw new Error("Only the host can change phase.");
   const allowed:Record<GamePhase,GamePhase[]>={lobby:["reveal"],reveal:["discussion"],discussion:["voting"],voting:[],results:["finished","reveal"],finished:["lobby"]};
   if(!allowed[room.phase].includes(next))throw new Error("Invalid phase transition.");
+  if(room.phase==="voting"&&next==="results"&&Object.keys(room.votes).length!==room.players.filter(p=>!p.eliminated).length)throw new Error("Voting cannot end until every eligible player has voted.");
   if(next==="voting"){room.votes={};room.pendingTieCandidates=[];room.tieCount=0;if(room.votingRound===0)room.votingRound=1;}
   if(next==="reveal"){
    if(!room.word)throw new Error("The match has no assigned word.");
