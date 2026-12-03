@@ -18,6 +18,7 @@ app.get("/health",(_req,res)=>res.json({ok:true,service:"imposter-online-server"
 const httpServer=createServer(app),io=new Server(httpServer,{cors:{origin:webOrigin,methods:["GET","POST"]},maxHttpBufferSize:16_384});
 const rooms=new RoomManager(WORD_DATABASE),eventWindows=new Map<string,{start:number;count:number}>(),phaseTimers=new Map<string,NodeJS.Timeout>(),phaseDeadlines=new Map<string,number>();
 function clearPhaseTimer(code:string){const timer=phaseTimers.get(code);if(timer)clearTimeout(timer);phaseTimers.delete(code);phaseDeadlines.delete(code);}
+function clearRoomTimerIfInactive(code:string,phase:GamePhase){if(phase!=="discussion"&&phase!=="voting")clearPhaseTimer(code);}
 function armPhaseTimer(code:string,snapshot:{phase:GamePhase;settings:GameSettings;votingRound:number;tieCount:number}){
  clearPhaseTimer(code);
  const duration=snapshot.phase==="discussion"?snapshot.settings.discussionSeconds:snapshot.phase==="voting"?(snapshot.settings.votingSeconds??0):0;
@@ -36,7 +37,8 @@ function armPhaseTimer(code:string,snapshot:{phase:GamePhase;settings:GameSettin
    }
    if(updated.phase==="lobby")io.to(code).emit("room:updated",updated);
    if(updated.phase==="voting")armPhaseTimer(code,{...updated,phase:"voting"});
-   else if(updated.phase!=="discussion")clearPhaseTimer(code);
+   else if(updated.phase==="discussion")armPhaseTimer(code,{...updated,phase:"discussion"});
+   else clearPhaseTimer(code);
   }catch(error){console.error("Automatic phase transition failed:",error);}
  },duration*1000);
  timer.unref();phaseTimers.set(code,timer);
@@ -90,13 +92,13 @@ io.on("connection",socket=>{
    io.to(data.code.toUpperCase()).emit("game:phaseChanged",outcome.snapshot);
    if(outcome.snapshot.phase==="voting"&&outcome.snapshot.voteCount===0)armPhaseTimer(data.code.toUpperCase(),outcome.snapshot);
    else if(outcome.snapshot.phase!=="voting")clearPhaseTimer(data.code.toUpperCase());
-   if(outcome.result||outcome.snapshot.phase==="results"){const result=rooms.resultForPublic(data.code);if(result)io.to(data.code.toUpperCase()).emit("game:results",result);}
+   if(outcome.result||outcome.snapshot.phase==="results"||outcome.snapshot.phase==="finished"){const result=rooms.resultForPublic(data.code);if(result)io.to(data.code.toUpperCase()).emit("game:results",result);}
    if(outcome.needsRevote){io.to(data.code.toUpperCase()).emit("game:revote",{candidates:outcome.tieCandidates});}
    ack?.({ok:true,snapshot:outcome.snapshot,needsRevote:outcome.needsRevote});
   }catch(e){fail(ack,e);}
  });
  
- socket.on("disconnect",()=>{eventWindows.delete(socket.id);const update=rooms.disconnect(socket.id);if(update){if(update.snapshot.status==="finished"||update.snapshot.phase==="results"||update.snapshot.phase==="lobby")clearPhaseTimer(update.code);else if(update.snapshot.phase==="voting"&&update.snapshot.voteCount===0)armPhaseTimer(update.code,update.snapshot);io.to(update.code).emit("room:updated",update.snapshot);if(update.snapshot.phase==="results"||update.snapshot.status==="finished"||update.snapshot.phase==="lobby"){io.to(update.code).emit("game:phaseChanged",update.snapshot);if(update.snapshot.phase==="results"||update.snapshot.status==="finished"){const result=rooms.resultForPublic(update.code);if(result)io.to(update.code).emit("game:results",result);}}}});
+ socket.on("disconnect",()=>{eventWindows.delete(socket.id);const update=rooms.disconnect(socket.id);if(update){if(update.snapshot.phase==="discussion"||update.snapshot.phase==="voting")armPhaseTimer(update.code,update.snapshot);else clearPhaseTimer(update.code);io.to(update.code).emit("room:updated",update.snapshot);io.to(update.code).emit("game:phaseChanged",update.snapshot);if(update.snapshot.phase==="results"||update.snapshot.status==="finished"){const result=rooms.resultForPublic(update.code);if(result)io.to(update.code).emit("game:results",result);}}});
 });
 setInterval(()=>rooms.cleanup(),60_000).unref();
 const port=Number(process.env.PORT??4000);
