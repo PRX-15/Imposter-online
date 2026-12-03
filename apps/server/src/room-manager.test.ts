@@ -122,7 +122,6 @@ describe("room manager",()=>{
  });
  it("ends for imposters only after more than imposters plus two voting rounds",()=>{
   const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
-  begin(m,code,host.playerId);
   const firstImposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const civilians=ids.filter(id=>id!==firstImposter);
   // Force repeated no-elimination rounds while preserving roles/word.
