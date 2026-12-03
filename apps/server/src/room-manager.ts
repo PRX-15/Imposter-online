@@ -104,20 +104,24 @@ export class RoomManager {
   const leaders=eligible.filter(id=>totals[id]===highest&&highest>0);
   const wasRevote=room.pendingTieCandidates.length>0;
   const eligibleImposters=Object.entries(room.roles).filter(([id,role])=>role.role==="imposter"&&eligible.includes(id)).map(([id])=>id);
+  const completeBallot=eligible.every(id=>Object.hasOwn(room.votes,id));
   if(!leaders.length){
    room.result={totals,leaders:[],caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
-   room.outcome=room.votingRound>room.settings.imposterCount+2?"imposters":null;room.pendingTieCandidates=[];room.tieCount=0;room.votingRound++;
+   room.outcome=room.votingRound>room.settings.imposterCount+2?"imposters":null;
+   room.pendingTieCandidates=[];room.tieCount=0;room.votingRound++;
   }else if(leaders.length>1&&!wasRevote){
    room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
    room.pendingTieCandidates=[...leaders];room.tieCount=1;room.votes={};
    return;
   }else if(leaders.length>1&&wasRevote){
-   const resolution=resolveVotingRound(eligible,room.votes,eligibleImposters,Math.max(1,room.votingRound),1);
-   room.result=resolution.vote;room.pendingTieCandidates=[];room.tieCount=0;
-   room.outcome=resolution.outcome;room.votingRound=resolution.votingRound+1;
-  }else{
+   const points=Object.fromEntries(eligible.map(id=>[id,0]));
+   room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points,votes:{...room.votes}};
+   room.pendingTieCandidates=[];room.tieCount=0;
+   room.outcome=room.votingRound>room.settings.imposterCount+2?"imposters":null;
+   room.votingRound++;
+  }else if(completeBallot){
    const resolution=resolveVotingRound(eligible,room.votes,eligibleImposters,Math.max(1,room.votingRound),wasRevote?1:0);
-   room.result=resolution.vote;
+   room.result={...resolution.vote,votes:{...room.votes}};
    room.remainingImposters=resolution.remainingImposters;
    const eliminatedId=resolution.eliminatedPlayerId;
    if(eliminatedId){
@@ -128,6 +132,12 @@ export class RoomManager {
    room.outcome=resolution.outcome;
    room.votingRound=resolution.votingRound+1;
    room.pendingTieCandidates=[];room.tieCount=0;
+  }else{
+   // A timed ballot may be incomplete. Count only submitted votes; a unique
+   // leader is not enough to eliminate anyone because the ballot was not full.
+   room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0])),votes:{...room.votes}};
+   room.outcome=room.votingRound>room.settings.imposterCount+2?"imposters":null;
+   room.pendingTieCandidates=[];room.tieCount=0;room.votingRound++;
   }
   room.phase=room.outcome?"finished":"results";
   if(room.phase==="finished")room.status="finished";
