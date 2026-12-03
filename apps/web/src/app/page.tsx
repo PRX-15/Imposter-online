@@ -22,7 +22,6 @@ export default function HomePage(){
  const [room,setRoom]=useState<Room|null>(null),[playerId,setPlayerId]=useState(""),[privateRole,setPrivateRole]=useState<PrivateRole|null>(null);
  const [target,setTarget]=useState(""),[hasVoted,setHasVoted]=useState(false),[result,setResult]=useState<VoteResult|null>(null);
  const [error,setError]=useState(""),[timeLeft,setTimeLeft]=useState<number|null>(null),[chat,setChat]=useState<ChatEntry[]>([]),[message,setMessage]=useState("");
- const [timerKey,setTimerKey]=useState("");
  const [revoteCandidates,setRevoteCandidates]=useState<string[]>([]);
  const [serverDeadline,setServerDeadline]=useState<number|null>(null);
  const isHost=!!room&&room.hostPlayerId===playerId;
@@ -43,20 +42,19 @@ export default function HomePage(){
   client.on("game:phaseChanged",(snapshot:Room)=>{setRoom(snapshot);setHasVoted(false);setTarget("");if(snapshot.phase!=="results"&&snapshot.phase!=="finished")setResult(null);if(snapshot.phase==="results"||snapshot.phase==="finished")setRevoteCandidates([]);if(snapshot.phase==="reveal"){setPrivateRole(null);setChat([]);}if(snapshot.phase==="lobby"){setScreen("lobby");setPrivateRole(null);setResult(null);setChat([]);setMessage("");setRevoteCandidates([]);setServerDeadline(null);}if(snapshot.phase==="discussion"){setRevoteCandidates([]);setMessage("");}});
   client.on("game:results",(vote:VoteResult)=>setResult(vote));
   client.on("game:timer",(timer:{phase:GamePhase;deadline:number})=>setServerDeadline(timer.deadline));
-  client.on("game:phaseChanged",()=>setServerDeadline(null));
+  client.on("game:phaseChanged",(snapshot:Room)=>{if(snapshot.phase==="results"||snapshot.phase==="finished"||snapshot.phase==="lobby")setServerDeadline(null);});
   client.on("game:revote",(payload:{candidates:string[]})=>{setRevoteCandidates(payload.candidates);setHasVoted(false);setTarget("");setError("Tie detected. Vote again; only tied candidates are eligible.");});
   client.on("chat:message",(entry:ChatEntry)=>setChat(list=>[...list,entry].slice(-100)));
-  client.on("room:kicked",()=>{setRoom(null);setScreen("home");setError("You were removed from this room by the host.");});
+  client.on("room:kicked",()=>{setRoom(null);setPlayerId("");setPrivateRole(null);setResult(null);setHasVoted(false);setTarget("");setChat([]);setMessage("");setRevoteCandidates([]);setServerDeadline(null);setTimeLeft(null);setScreen("home");setError("You were removed from this room by the host.");});
   client.connect();
   try{const saved=window.localStorage.getItem(SESSION_KEY);if(saved){const old=JSON.parse(saved) as SavedPreferences;setNickname(old.nickname);}}
   catch{window.localStorage.removeItem(SESSION_KEY);}
   return()=>{client.disconnect();};
  },[]);
  useEffect(()=>{
-  if(!room||(room.phase!=="discussion"&&room.phase!=="voting")){setTimeLeft(null);setTimerKey("");return;}
+  if(!room||(room.phase!=="discussion"&&room.phase!=="voting")){setTimeLeft(null);return;}
   const duration=room.phase==="discussion"?room.settings.discussionSeconds:(room.settings.votingSeconds??0);
-  const key=room.phase+":"+room.votingRound+":"+room.tieCount+":"+duration;
-  if(duration<=0||!serverDeadline){setTimeLeft(null);setTimerKey(key);return;}
+  if(duration<=0||!serverDeadline){setTimeLeft(null);return;}
   const update=()=>setTimeLeft(Math.max(0,Math.ceil((serverDeadline-Date.now())/1000)));
   update();const timer=window.setInterval(update,500);return()=>window.clearInterval(timer);
  },[room?.phase,room?.votingRound,room?.tieCount,room?.settings.discussionSeconds,room?.settings.votingSeconds,serverDeadline]);
@@ -69,7 +67,7 @@ export default function HomePage(){
  async function vote(){if(!room||!target)return;const r=await emit("game:vote",{code:room.code,voterId:playerId,targetId:target});if(!r.ok)setError(r.error??"Vote rejected.");else{setHasVoted(true);setTarget("");}}
  async function updateSettings(){if(!room)return;const settings={...room.settings,maxPlayers:capacity,imposterCount:imposters,mode,discussionSeconds,votingSeconds,anonymousVoting};const r=await emit<{snapshot:Room}>("room:settings",{code:room.code,playerId,settings});if(!r.ok)setError(r.error??"Settings update failed.");else setRoom(r.snapshot);}
  async function kick(id:string){if(!room)return;const r=await emit("room:kick",{code:room.code,playerId,targetPlayerId:id});if(!r.ok)setError(r.error??"Could not kick player.");}
- async function leave(){socket?.disconnect();window.localStorage.removeItem(SESSION_KEY);setRoom(null);setPlayerId("");setPrivateRole(null);setResult(null);setHasVoted(false);setTarget("");setChat([]);setMessage("");setRevoteCandidates([]);setServerDeadline(null);setTimeLeft(null);setScreen("home");setError("");}
+ async function leave(){socket?.disconnect();setSocket(null);window.localStorage.removeItem(SESSION_KEY);setRoom(null);setPlayerId("");setPrivateRole(null);setResult(null);setHasVoted(false);setTarget("");setChat([]);setMessage("");setRevoteCandidates([]);setServerDeadline(null);setTimeLeft(null);setScreen("home");setError("");}
  async function sendMessage(){if(!room||!message.trim())return;const cleaned=message.trim();const r=await emit("chat:send",{code:room.code,playerId,message:cleaned});if(!r.ok)setError(r.error??"Message rejected.");else setMessage("");}
  return <main className="shell">
   <header className="topbar"><button className="brand" onClick={()=>void leave()}>◈ IMPOSTER ONLINE</button><span className="pill">{connected?"● CONNECTED":"○ CONNECTING"}</span></header>
