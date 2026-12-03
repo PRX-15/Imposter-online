@@ -256,7 +256,7 @@ describe("room manager",()=>{
  });
  it("rejects settings changes during active reveal or discussion",()=>{const {m,host,code}=setup();expect(()=>m.updateSettings(code,host.playerId,{...m.getPublicRoom(code).settings,discussionSeconds:90})).toThrow();});
  it("host can kick another player in the lobby",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s0"),target=m.join(r.roomCode,"Guest","s1");const kicked=m.kick(r.roomCode,r.playerId,target.playerId);expect(kicked.targetSocket).toBe("s1");expect(kicked.snapshot.players.map(p=>p.id)).not.toContain(target.playerId);});
- it("prevents kicks during active discussion and voting",()=>{const {m,host,code,joined}=setup();expect(()=>m.kick(code,host.playerId,joined[3].playerId)).toThrow(/between rounds/);});
+ it("prevents kicks during active discussion and voting",()=>{const {m,host,code,joined}=setup();m.start(code,host.playerId);m.transition(code,host.playerId,"discussion");expect(()=>m.kick(code,host.playerId,joined[3].playerId)).toThrow(/between rounds/);m.transition(code,host.playerId,"voting");expect(()=>m.kick(code,host.playerId,joined[3].playerId)).toThrow(/between rounds/);});
  it("prevents guests from kicking players and host from kicking themselves",()=>{const {m,host,code,joined}=setup();expect(()=>m.kick(code,joined[1].playerId,joined[2].playerId)).toThrow(/Only the host/);expect(()=>m.kick(code,host.playerId,host.playerId)).toThrow(/cannot kick themselves/);});
 
 });
