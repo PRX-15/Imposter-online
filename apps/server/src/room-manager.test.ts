@@ -7,10 +7,11 @@ function setup(count=4,imposterCount=1){
  const created=m.create("Host",{maxPlayers:20,imposterCount,discussionSeconds:180,votingSeconds:120,allowLateJoin:false,mode:"classic",anonymousVoting:false},"s0");
  const host={playerId:created.playerId,roomCode:created.roomCode,roomId:created.roomId,snapshot:created.snapshot};
  const joined:Array<{playerId:string;snapshot:typeof created.snapshot}>=[{playerId:host.playerId,snapshot:host.snapshot}];
- for(let i=1;i<count;i++)joined.push(m.join(host.roomCode,`P${i}`,`s${i}`));
+ for(let i=1;i<count;i++){const next=m.join(host.roomCode,`P${i}`,`s${i}`);joined.push({playerId:next.playerId,snapshot:next.snapshot});}
  m.start(host.roomCode,host.playerId);m.transition(host.roomCode,host.playerId,"discussion");m.transition(host.roomCode,host.playerId,"voting");
  return {m,host,joined,code:host.roomCode,ids:joined.map(p=>p.playerId)};
 }
+
 describe("room manager",()=>{
  it("creates public room state without secret word or roles",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1");expect(JSON.stringify(r.snapshot)).not.toContain("Mango");expect(r.snapshot).not.toHaveProperty("word");expect(r.snapshot.players[0]).not.toHaveProperty("role");});
  it("joins guests and rejects duplicate nicknames",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1");expect(m.join(r.roomCode,"Guest","s2").snapshot.players).toHaveLength(2);expect(()=>m.join(r.roomCode,"host","s3")).toThrow(/taken/);});
