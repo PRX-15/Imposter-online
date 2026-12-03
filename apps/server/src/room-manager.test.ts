@@ -129,7 +129,8 @@ describe("room manager",()=>{
    m.vote(code,civilians[0],civilians[1]);
    m.vote(code,civilians[1],civilians[2]);
    m.vote(code,civilians[2],civilians[0]);
-   const last=m.vote(code,firstImposter,civilians[0]);
+   const alternate=ids.find(id=>id!==firstImposter&&id!==civilians[0]&&id!==civilians[1]&&id!==civilians[2])??civilians[1];
+   const last=m.vote(code,firstImposter,alternate);
    if(round<4){expect(last.snapshot.phase).toBe("results");m.transition(code,host.playerId,"discussion");m.transition(code,host.playerId,"voting");}
    else expect(last.snapshot.outcome).toBe("imposters");
   }
@@ -166,6 +167,7 @@ describe("room manager",()=>{
   m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[2]);m.vote(code,ids[2],ids[1]);m.vote(code,ids[3],ids[1]);
   const before=m.getPublicRoom(code).matchScores[player]??0;
   const previousWord=m.role(code,ids[0]).word??m.role(code,ids[0]).hint;
+  if(m.getPublicRoom(code).status!=="finished")m.transition(code,host.playerId,"finished");
   m.start(code,host.playerId);
   const after=m.getPublicRoom(code);
   expect(after.status).toBe("playing");
@@ -253,7 +255,7 @@ describe("room manager",()=>{
   const settings={...m.getPublicRoom(code).settings,discussionSeconds:60,votingSeconds:30};
   expect(m.updateSettings(code,host.playerId,settings).settings).toEqual(settings);
  });
- it("rejects settings changes during active reveal or discussion",()=>{const {m,host,code}=setup();m.start(code,host.playerId);expect(()=>m.updateSettings(code,host.playerId,{...m.getPublicRoom(code).settings,discussionSeconds:90})).toThrow();});
+ it("rejects settings changes during active reveal or discussion",()=>{const {m,host,code}=setup();m.start(code,host.playerId);expect(()=>m.updateSettings(code,host.playerId,{...m.getPublicRoom(code).settings,discussionSeconds:90})).toThrow();m.transition(code,host.playerId,"discussion");expect(()=>m.updateSettings(code,host.playerId,{...m.getPublicRoom(code).settings,discussionSeconds:90})).toThrow();});
  it("host can kick another player in the lobby",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s0"),target=m.join(r.roomCode,"Guest","s1");const kicked=m.kick(r.roomCode,r.playerId,target.playerId);expect(kicked.targetSocket).toBe("s1");expect(kicked.snapshot.players.map(p=>p.id)).not.toContain(target.playerId);});
  it("prevents kicks during active discussion and voting",()=>{const {m,host,code,joined}=setup();m.start(code,host.playerId);m.transition(code,host.playerId,"discussion");expect(()=>m.kick(code,host.playerId,joined[3].playerId)).toThrow(/between rounds/);m.transition(code,host.playerId,"voting");expect(()=>m.kick(code,host.playerId,joined[3].playerId)).toThrow(/between rounds/);});
  it("prevents guests from kicking players and host from kicking themselves",()=>{const {m,host,code,joined}=setup();expect(()=>m.kick(code,joined[1].playerId,joined[2].playerId)).toThrow(/Only the host/);expect(()=>m.kick(code,host.playerId,host.playerId)).toThrow(/cannot kick themselves/);});
