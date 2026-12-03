@@ -29,90 +29,106 @@ export class RoomManager {
  role(code:string,playerId:string):PrivateRole{const room=this.get(code);if(room.status!=="playing"||!room.roles[playerId])throw new Error("Role unavailable.");const role={...room.roles[playerId]};if(role.role==="imposter")role.imposterNames=room.players.filter(p=>p.id!==playerId&&room.roles[p.id]?.role==="imposter").map(p=>p.name);return role;}
  socketFor(code:string,playerId:string){return this.get(code).socketByPlayer.get(playerId)??"";}
  transition(code:string,requesterId:string,next:GamePhase){
-  const room=this.get(code);if(room.hostPlayerId!==requesterId)throw new Error("Only the host can change phase.");
+  const room=this.get(code);
+  if(room.hostPlayerId!==requesterId)throw new Error("Only the host can change phase.");
   const allowed:Record<GamePhase,GamePhase[]>={lobby:["reveal"],reveal:["discussion"],discussion:["voting"],voting:["results"],results:["discussion","finished"],finished:["lobby"]};
   if(!allowed[room.phase].includes(next))throw new Error("Invalid phase transition.");
-  
-  if(next==="voting"){room.votes={};room.pendingTieCandidates=[];room.tieCount=0;if(room.votingRound===0)room.votingRound=1;}
-  if(next==="results"){
-   const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
-   if(eligible.length<3)throw new Error("At least three eligible players are required to resolve voting.");
-   if(!eligible.every(id=>Object.hasOwn(room.votes,id)))throw new Error("Voting cannot end until every eligible player has voted.");
-   if(eligible.every(id=>Object.hasOwn(room.votes,id))){this.resolveCurrentBallot(room,eligible);return this.public(room);}
-   else {
-    const totals:Record<string,number>=Object.fromEntries(eligible.map(id=>[id,0]));
-    for(const [voter,target] of Object.entries(room.votes))if(eligible.includes(voter)&&eligible.includes(target)&&voter!==target)totals[target]++;
-    const highest=Math.max(0,...Object.values(totals));
-    const leaders=eligible.filter(id=>totals[id]===highest&&highest>0);
-    room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
-    room.pendingTieCandidates=[];room.tieCount=0;
-   }
-  }
-  if(next==="discussion"&&room.phase==="results"){room.result=null;room.votes={};room.pendingTieCandidates=[];room.tieCount=0;}
-  room.phase=next;if(next==="finished")room.status="finished";if(next==="lobby")this.resetToLobby(room);return this.public(room);
- }
- vote(code:string,voterId:string,targetId:string){
-  const room=this.get(code);if(room.phase!=="voting")throw new Error("Voting is not open.");
-  const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);validateVote(voterId,targetId,eligible,room.votes);
-  const allowedTargets=room.pendingTieCandidates.length?room.pendingTieCandidates:eligible;if(!allowedTargets.includes(targetId))throw new Error("A revote must target one of the tied candidates.");
-  room.votes[voterId]=targetId;
-  if(Object.keys(room.votes).length===eligible.length)this.resolveCurrentBallot(room,eligible);
-  return {voteCount:Object.keys(room.votes).length,totalEligible:eligible.length,result:room.result,snapshot:this.public(room),needsRevote:room.pendingTieCandidates.length>0,tieCandidates:[...room.pendingTieCandidates]};
- }
-
- // A disconnected player is removed immediately; no stale slot or role is retained.
- // This method is called by the socket layer for an internal phase timeout, not by clients.
- transitionAutomatically(code:string,next:GamePhase){
-  const room=this.get(code);
-  const allowed:Record<GamePhase,GamePhase[]>={lobby:["reveal"],reveal:["discussion"],discussion:["voting"],voting:["results"],results:["discussion","finished"],finished:["lobby"]};
-  if(!allowed[room.phase].includes(next))return this.public(room);
 
   if(next==="voting"){
    room.votes={};
+   room.pendingTieCandidates=[];
+   room.tieCount=0;
    if(room.votingRound===0)room.votingRound=1;
    room.phase="voting";
    return this.public(room);
   }
-
-  if(isVotingPhase(room)&&next==="results"){
-   const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
-   if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id))){
-    this.resolveCurrentBallot(room,eligible);
-    return this.public(room);
-   }
-
-   // Timed voting ends with abstentions; absent votes are never fabricated.
-   const totals:Record<string,number>=Object.fromEntries(eligible.map(id=>[id,0]));
-   for(const [voter,target] of Object.entries(room.votes)){
-    if(eligible.includes(voter)&&eligible.includes(target)&&voter!==target)totals[target]++;
-   }
-   const highest=Math.max(0,...Object.values(totals));
-   const leaders=eligible.filter(id=>totals[id]===highest&&highest>0);
-   room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
-   room.pendingTieCandidates=[];room.tieCount=0;
-   room.votingRound+=1;
-   if(room.votingRound>room.settings.imposterCount+2){
-    room.outcome="imposters";room.status="finished";room.phase="finished";
-   }else{
-    room.phase="results";
-   }
+  if(next==="results"&&room.phase==="voting"){
+   this.finishVoting(room);
    return this.public(room);
   }
-
-  if(room.phase==="results"&&next==="discussion"){
+  if(next==="discussion"&&room.phase==="results"){
    room.result=null;room.votes={};room.pendingTieCandidates=[];room.tieCount=0;
    room.phase="discussion";
    return this.public(room);
   }
-
-  if(next==="lobby"){
-   this.resetToLobby(room);
-   return this.public(room);
-  }
-
+  if(next==="lobby"){this.resetToLobby(room);return this.public(room);}
   room.phase=next;
   if(next==="finished")room.status="finished";
   return this.public(room);
+ }
+ vote(code:string,voterId:string,targetId:string){
+  const room=this.get(code);if(room.phase!=="voting")throw new Error("Voting is not open.");
+  const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
+  validateVote(voterId,targetId,eligible,room.votes);
+  const allowedTargets=room.pendingTieCandidates.length?room.pendingTieCandidates:eligible;
+  if(!allowedTargets.includes(targetId))throw new Error("A revote must target one of the tied candidates.");
+  room.votes[voterId]=targetId;
+  if(Object.keys(room.votes).length===eligible.length)this.finishVoting(room);
+  return {voteCount:Object.keys(room.votes).length,totalEligible:eligible.length,result:room.result,snapshot:this.public(room),needsRevote:room.pendingTieCandidates.length>0,tieCandidates:[...room.pendingTieCandidates]};
+ }
+
+ // Used by the server scheduler. Missing votes are abstentions, never fabricated.
+ transitionAutomatically(code:string,next:GamePhase){
+  const room=this.get(code);
+  const allowed:Record<GamePhase,GamePhase[]>={lobby:["reveal"],reveal:["discussion"],discussion:["voting"],voting:["results"],results:["discussion","finished"],finished:["lobby"]};
+  if(!allowed[room.phase].includes(next))return this.public(room);
+  if(next==="voting"){
+   room.votes={};room.pendingTieCandidates=[];room.tieCount=0;
+   if(room.votingRound===0)room.votingRound=1;
+   room.phase="voting";
+   return this.public(room);
+  }
+  if(next==="results"&&room.phase==="voting"){
+   this.finishVoting(room);
+   return this.public(room);
+  }
+  if(next==="discussion"&&room.phase==="results"){
+   room.result=null;room.votes={};room.pendingTieCandidates=[];room.tieCount=0;
+   room.phase="discussion";
+   return this.public(room);
+  }
+  if(next==="lobby"){this.resetToLobby(room);return this.public(room);}
+  room.phase=next;if(next==="finished")room.status="finished";
+  return this.public(room);
+ }
+ private finishVoting(room:Room){
+  const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
+  if(eligible.length<3)throw new Error("At least three eligible players are required to resolve voting.");
+  const totals:Record<string,number>=Object.fromEntries(eligible.map(id=>[id,0]));
+  for(const [voter,target] of Object.entries(room.votes)){
+   if(eligible.includes(voter)&&eligible.includes(target)&&voter!==target)totals[target]++;
+  }
+  const highest=Math.max(0,...Object.values(totals));
+  const leaders=eligible.filter(id=>totals[id]===highest&&highest>0);
+  const wasRevote=room.pendingTieCandidates.length>0;
+  const eligibleImposters=Object.entries(room.roles).filter(([id,role])=>role.role==="imposter"&&eligible.includes(id)).map(([id])=>id);
+  if(!leaders.length){
+   room.result={totals,leaders:[],caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
+   room.outcome=null;room.pendingTieCandidates=[];room.tieCount=0;room.votingRound++;
+  }else if(leaders.length>1&&!wasRevote){
+   room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
+   room.pendingTieCandidates=[...leaders];room.tieCount=1;room.votes={};
+   return;
+  }else if(leaders.length>1&&wasRevote){
+   room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
+   room.pendingTieCandidates=[];room.tieCount=0;room.outcome=null;room.votingRound++;
+  }else{
+   const resolution=resolveVotingRound(eligible,room.votes,eligibleImposters,Math.max(1,room.votingRound),wasRevote?1:0);
+   room.result=resolution.vote;
+   room.remainingImposters=resolution.remainingImposters;
+   const eliminatedId=resolution.eliminatedPlayerId;
+   if(eliminatedId){
+    const eliminated=room.players.find(p=>p.id===eliminatedId);
+    if(eliminated)eliminated.eliminated=true;
+    for(const [id,points] of Object.entries(resolution.vote.points))room.matchScores[id]=(room.matchScores[id]??0)+points;
+   }
+   room.outcome=resolution.outcome;
+   room.votingRound=resolution.votingRound+1;
+   room.pendingTieCandidates=[];room.tieCount=0;
+  }
+  room.phase=room.outcome?"finished":"results";
+  if(room.phase==="finished")room.status="finished";
+  room.votes={};
  }
  chatMessage(code:string,playerId:string,message:string){
   const room=this.get(code);
