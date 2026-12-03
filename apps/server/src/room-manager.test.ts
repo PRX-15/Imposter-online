@@ -168,9 +168,9 @@ describe("room manager",()=>{
   const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const civilians=ids.filter(id=>id!==imposter);
   const player=civilians[0];
+  const previousWord=m.role(code,player).word!;
   m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);m.vote(code,civilians[2],imposter);m.vote(code,imposter,civilians[0]);
   const before=m.getPublicRoom(code).matchScores[player]??0;
-  const previousWord=m.role(code,ids[0]).word??m.role(code,ids[0]).hint;
   m.start(code,host.playerId);
   const after=m.getPublicRoom(code);
   expect(after.status).toBe("playing");
@@ -251,7 +251,7 @@ describe("room manager",()=>{
  });
  it("promotes the oldest remaining player when host disconnects",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1"),b=m.join(r.roomCode,"Guest","s2");m.join(r.roomCode,"Third","s3");expect(m.disconnect("s1")?.snapshot.hostPlayerId).toBe(b.playerId);});
  it("expires idle rooms",()=>{let now=1000;const m=new RoomManager(words,()=>now),r=m.create("Host",undefined,"s1");now+=3*60*60*1000+1;expect(()=>m.getPublicRoom(r.roomCode)).toThrow(/expired/);});
- it("allows host settings updates in lobby and rejects unauthorized or unsafe changes",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s0"),guest=m.join(r.roomCode,"Guest","s1");const settings={...r.snapshot.settings,maxPlayers:12,discussionSeconds:240};expect(m.updateSettings(r.roomCode,r.playerId,settings).settings).toEqual(settings);expect(()=>m.updateSettings(r.roomCode,guest.playerId,settings)).toThrow(/Only the host/);expect(()=>m.updateSettings(r.roomCode,r.playerId,{...settings,maxPlayers:1})).toThrow(/capacity/);});
+ it("allows host settings updates in lobby and rejects unauthorized or unsafe changes",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s0"),guest=m.join(r.roomCode,"Guest","s1");const settings={...r.snapshot.settings,maxPlayers:12,discussionSeconds:240};expect(m.updateSettings(r.roomCode,r.playerId,settings).settings).toEqual(settings);expect(()=>m.updateSettings(r.roomCode,guest.playerId,settings)).toThrow(/Only the host/);expect(()=>m.updateSettings(r.roomCode,r.playerId,{...settings,maxPlayers:2})).toThrow(/capacity/);});
  it("allows the host to change settings between rounds",()=>{
   const {m,host,code,ids}=setup(4);
   begin(m,code,host.playerId);
