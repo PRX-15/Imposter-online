@@ -20,7 +20,7 @@ export class RoomManager {
   return {playerId,snapshot:this.public(room)};
  }
  start(code:string,requesterId:string){
-  const room=this.get(code);if(room.status!=="lobby"&&room.status!=="finished")throw new Error("Game already started.");if(room.hostPlayerId!==requesterId)throw new Error("Only the host can start.");
+  const room=this.get(code);if(room.hostPlayerId!==requesterId)throw new Error("Only the host can start.");if(room.status!=="lobby"&&room.status!=="finished")throw new Error("Game already started.");
   if(room.players.length<3)throw new Error("At least 3 players are required.");if(room.settings.imposterCount>imposterLimitForPlayers(room.players.length))throw new Error("Too many imposters for the current number of joined players.");if(room.players.some(p=>!p.connected))throw new Error("All players must be connected before starting.");
   room.word=chooseWord(this.words,room.lastWord);room.lastWord=room.word.word;room.roles=assignRoles(room.players,room.word,room.settings.imposterCount);
   room.status="playing";room.phase="reveal";room.votes={};room.result=null;room.players.forEach(p=>{room.matchScores[p.id]??=0;p.eliminated=false;});room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=room.settings.imposterCount;room.players.forEach(p=>p.eliminated=false);
@@ -144,8 +144,8 @@ export class RoomManager {
  }
  chatMessage(code:string,playerId:string,message:string){
   const room=this.get(code);
-  if(room.status!=="playing"||room.settings.mode!=="text"||room.phase!=="discussion")throw new Error("Chat is only available during Text mode discussion.");
   const player=room.players.find(p=>p.id===playerId&&!p.eliminated);if(!player)throw new Error("Player cannot use chat.");
+  if(room.status!=="playing"||room.settings.mode!=="text"||room.phase!=="discussion")throw new Error("Chat is only available during Text mode discussion.");
   const cleaned=message.trim();if(!cleaned||cleaned.length>280)throw new Error("Messages must contain 1–280 characters.");
   const filtered=cleaned.replace(/\b(?:d+a+m+n+|h+e+l+l+|s+h+[i1!]t+|f+u+c+k+|b+[i1!]t+c+h+|b+a+s+t+a+r+d+)\b/gi,word=>"•".repeat(word.length));
   return {playerId,name:player.name,message:filtered,at:this.now()};
