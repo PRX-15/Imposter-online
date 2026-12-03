@@ -89,6 +89,10 @@ export class RoomManager {
    room.phase="discussion";
    return this.public(room);
   }
+  if(next==="finished"&&room.phase==="results"){
+   room.phase="finished";room.status="finished";
+   return this.public(room);
+  }
   if(next==="lobby"){this.resetToLobby(room);return this.public(room);}
   room.phase=next;if(next==="finished")room.status="finished";
   return this.public(room);
