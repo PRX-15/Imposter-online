@@ -91,8 +91,16 @@ io.on("connection",socket=>{
    const outcome=rooms.vote(data.code,data.voterId,data.targetId);
    io.to(data.code.toUpperCase()).emit("game:votingProgress",{voteCount:outcome.voteCount,totalEligible:outcome.totalEligible});
    io.to(data.code.toUpperCase()).emit("game:phaseChanged",outcome.snapshot);
-   if(outcome.snapshot.phase==="voting"&&outcome.snapshot.voteCount===0)armPhaseTimer(data.code.toUpperCase(),outcome.snapshot);
-   else if(outcome.snapshot.phase!=="voting")clearPhaseTimer(data.code.toUpperCase());
+   if(outcome.snapshot.phase==="voting"){
+    // Keep the voting deadline active while partial ballots arrive. Re-arming
+    // here resets the timer, so retain its original deadline when one exists.
+    const existingDeadline=phaseDeadlines.get(data.code.toUpperCase());
+    if(existingDeadline){
+     const remaining=Math.max(0,Math.ceil((existingDeadline-Date.now())/1000));
+     const withRemaining={...outcome.snapshot,settings:{...outcome.snapshot.settings,votingSeconds:remaining}};
+     armPhaseTimer(data.code.toUpperCase(),withRemaining);
+    }else armPhaseTimer(data.code.toUpperCase(),outcome.snapshot);
+   }else clearPhaseTimer(data.code.toUpperCase());
    if(outcome.result||outcome.snapshot.phase==="results"||outcome.snapshot.phase==="finished"){const result=rooms.resultForPublic(data.code);if(result)io.to(data.code.toUpperCase()).emit("game:results",result);}
    if(outcome.needsRevote){io.to(data.code.toUpperCase()).emit("game:revote",{candidates:outcome.tieCandidates});}
    ack?.({ok:true,snapshot:outcome.snapshot,needsRevote:outcome.needsRevote});
