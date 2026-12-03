@@ -139,8 +139,9 @@ describe("room manager",()=>{
   const wordsBefore=ids.map(id=>m.role(code,id).word);
   const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const civilians=ids.filter(id=>id!==imposter);
-  m.vote(code,civilians[0],civilians[1]);m.vote(code,civilians[1],civilians[2]);m.transitionAutomatically(code,"results");
-  expect(m.getPublicRoom(code).phase).toBe("results");
+  m.vote(code,civilians[0],civilians[1]);m.vote(code,civilians[1],civilians[2]);
+  const resolved=m.transitionAutomatically(code,"results");
+  expect(resolved.phase).toBe("results");
   m.transition(code,host.playerId,"discussion");
   expect(ids.map(id=>m.role(code,id).role)).toEqual(roles);
   expect(ids.map(id=>m.role(code,id).word)).toEqual(wordsBefore);
