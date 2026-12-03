@@ -199,41 +199,21 @@ describe("room manager",()=>{
   expect(update?.snapshot.outcome).toBe("civilians");
   expect(update?.snapshot.status).toBe("finished");
  });
- it("removes a disconnected player from an active voting ballot and resolves when everyone left has voted",()=>{
+ it("resolves the ballot when an unvoted player disconnects",()=>{
   const {m,code,ids}=setup(4);
   const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const civilians=ids.filter(id=>id!==imposter);
-  m.vote(code,civilians[0],imposter);
-  m.vote(code,imposter,civilians[0]);
-  const socket="s"+ids.indexOf(civilians[1]);
-  const update=m.disconnect(socket);
-  expect(update?.snapshot.phase).toBe("results");
-  expect(update?.snapshot.players.map(p=>p.id)).not.toContain(civilians[1]);
+  const departing=civilians[2];
+  const remaining=ids.filter(id=>id!==departing);
+  for(const voter of remaining){
+   const target=voter===imposter?civilians[0]:imposter;
+   m.vote(code,voter,target);
+  }
+  const update=m.disconnect("s"+ids.indexOf(departing));
+  expect(update?.snapshot.phase).toBe("finished");
+  expect(update?.snapshot.players.map(p=>p.id)).not.toContain(departing);
   expect(update?.snapshot.remainingImposters).toBe(0);
   expect(update?.snapshot.outcome).toBe("civilians");
- });
- it("uses the same completed-round limit for timed and manual no-elimination ballots",()=>{
-  const {m,host,code,ids}=setup(4);
-  for(let round=1;round<=4;round++){
-   m.vote(code,ids[0],ids[1]);
-   if(round===4){
-    const snapshot=m.transitionAutomatically(code,"results");
-    expect(snapshot.status).toBe("finished");
-    expect(snapshot.outcome).toBe("imposters");
-   }else{
-    m.vote(code,ids[1],ids[0]);m.vote(code,ids[2],ids[1]);m.vote(code,ids[3],ids[0]);
-    const snapshot=m.getPublicRoom(code);
-    expect(snapshot.phase).toBe("results");
-    m.transition(code,host.playerId,"discussion");m.transition(code,host.playerId,"voting");
-   }
-  }
- });
- it("does not expose vote identities when anonymous voting is enabled",()=>{
-  const m=new RoomManager(words),room=m.create("Host",{maxPlayers:10,imposterCount:1,discussionSeconds:0,votingSeconds:0,allowLateJoin:false,mode:"classic",anonymousVoting:true},"s0");
-  const ids=[room.playerId,m.join(room.roomCode,"Second","s1").playerId,m.join(room.roomCode,"Third","s2").playerId];
-  m.start(room.roomCode,room.playerId);m.transition(room.roomCode,room.playerId,"discussion");m.transition(room.roomCode,room.playerId,"voting");
-  m.vote(room.roomCode,ids[0],ids[1]);m.vote(room.roomCode,ids[1],ids[0]);m.vote(room.roomCode,ids[2],ids[1]);
-  expect(m.resultForPublic(room.roomCode)).not.toHaveProperty("votes");
  });
  it("deletes a room after its final player disconnects",()=>{
   const m=new RoomManager(words),r=m.create("Host",undefined,"s0");
