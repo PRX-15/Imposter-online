@@ -164,10 +164,11 @@ describe("room manager",()=>{
   const {m,host,code,ids}=setup(4);
   begin(m,code,host.playerId);
   const player=ids[0];
-  m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[2]);m.vote(code,ids[2],ids[1]);m.vote(code,ids[3],ids[1]);
+  const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
+  const civilians=ids.filter(id=>id!==imposter);
+  m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);m.vote(code,civilians[2],imposter);m.vote(code,imposter,civilians[0]);
   const before=m.getPublicRoom(code).matchScores[player]??0;
   const previousWord=m.role(code,ids[0]).word??m.role(code,ids[0]).hint;
-  if(m.getPublicRoom(code).status!=="finished")m.transition(code,host.playerId,"finished");
   m.start(code,host.playerId);
   const after=m.getPublicRoom(code);
   expect(after.status).toBe("playing");
