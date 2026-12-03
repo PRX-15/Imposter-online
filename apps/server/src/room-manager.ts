@@ -176,10 +176,15 @@ export class RoomManager {
   if(room.pendingTieCandidates.length<2&&room.tieCount===1){room.pendingTieCandidates=[];room.tieCount=0;}
   if(playerId===room.hostPlayerId)this.promoteHost(room);
   if(room.players.length===0)return;
+  // Keep the lobby invariant ahead of victory resolution: a room with fewer
+  // than three connected players cannot continue a match or declare a winner.
+  if(room.status==="playing"&&room.players.length<3){
+   this.resetToLobby(room);
+   return;
+  }
   if(room.status==="playing"&&room.remainingImposters===0){
    room.outcome="civilians";room.phase="finished";room.status="finished";
   }
-  if(room.status==="playing"&&room.players.length<3)this.resetToLobby(room);
   if(isVotingPhase(room)){
    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
    if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id))){this.finishVoting(room);}
