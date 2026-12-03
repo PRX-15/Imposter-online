@@ -24,7 +24,7 @@ describe("room manager",()=>{
  it("creates public room state without secret word or roles",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1");expect(JSON.stringify(r.snapshot)).not.toContain("Mango");expect(r.snapshot).not.toHaveProperty("word");expect(r.snapshot.players[0]).not.toHaveProperty("role");});
  it("joins guests and rejects duplicate nicknames",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1");expect(m.join(r.roomCode,"Guest","s2").snapshot.players).toHaveLength(2);expect(()=>m.join(r.roomCode,"host","s3")).toThrow(/taken/);});
  it("does not disclose private roles through public room state",()=>{
-  const {m,code,ids}=setup(4);
+  const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
   const snapshot=m.getPublicRoom(code);
   expect(JSON.stringify(snapshot)).not.toContain("Mango");
   expect(JSON.stringify(snapshot)).not.toContain("imposterNames");
@@ -39,15 +39,15 @@ describe("room manager",()=>{
   const room=m.create("Host",undefined,"socket-host");
   expect(()=>m.role(room.roomCode,"forged-player-id")).toThrow(/Role unavailable/);
  });
- it("enforces host-only start and assigns private roles",()=>{const {m,host,code}=setup();expect(()=>m.start(code,"bad")).toThrow(/host/);expect(m.role(code,host.playerId).category).toBe("Fruits");});
- it("removes disconnected players immediately",()=>{const {m,code,joined}=setup();const player=joined[3];m.disconnect("s3");expect(m.getPublicRoom(code).players.map(p=>p.id)).not.toContain(player.playerId);});
- it("uses the engine's tie rule and restricts the revote to tied candidates",()=>{const {m,code,ids}=setup(4);m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[0]);m.vote(code,ids[2],ids[3]);const tie=m.vote(code,ids[3],ids[2]);expect(tie.needsRevote).toBe(true);expect(tie.tieCandidates).toHaveLength(4);expect(tie.snapshot.phase).toBe("voting");expect(tie.snapshot.voteCount).toBe(0);});
+ it("enforces host-only start and assigns private roles",()=>{const {m,host,code}=setup();begin(m,code,host.playerId);expect(()=>m.start(code,"bad")).toThrow(/host/);expect(m.role(code,host.playerId).category).toBe("Fruits");});
+ it("removes disconnected players immediately",()=>{const {m,host,code,joined}=setup();begin(m,code,host.playerId);const player=joined[3];m.disconnect("s3");expect(m.getPublicRoom(code).players.map(p=>p.id)).not.toContain(player.playerId);});
+ it("uses the engine\'s tie rule and restricts the revote to tied candidates",()=>{const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[0]);m.vote(code,ids[2],ids[3]);const tie=m.vote(code,ids[3],ids[2]);expect(tie.needsRevote).toBe(true);expect(tie.tieCandidates).toHaveLength(4);expect(tie.snapshot.phase).toBe("voting");expect(tie.snapshot.voteCount).toBe(0);});
  it("preserves the anonymous voting setting in public room snapshots",()=>{
   const m=new RoomManager(words),r=m.create("Host",{maxPlayers:10,imposterCount:1,discussionSeconds:180,votingSeconds:120,allowLateJoin:false,mode:"classic",anonymousVoting:true},"s0");
   expect(r.snapshot.settings.anonymousVoting).toBe(true);
  });
  it("does not eliminate anyone after a second tied ballot",()=>{
-  const {m,code,ids}=setup(4);
+  const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
   m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[0]);m.vote(code,ids[2],ids[3]);const first=m.vote(code,ids[3],ids[2]);
   expect(first.needsRevote).toBe(true);
   m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[0]);m.vote(code,ids[2],ids[3]);const second=m.vote(code,ids[3],ids[2]);
@@ -58,7 +58,7 @@ describe("room manager",()=>{
   expect(Object.values(second.snapshot.matchScores).every(points=>points===0)).toBe(true);
  });
  it("rejects duplicate votes and votes from eliminated players",()=>{
-  const {m,code,ids}=setup(4);
+  const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
   const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const civilians=ids.filter(id=>id!==imposter);
   m.vote(code,civilians[0],imposter);
@@ -69,7 +69,7 @@ describe("room manager",()=>{
   expect(final.snapshot.phase).toBe("finished");
   expect(()=>m.vote(code,imposter,civilians[0])).toThrow(/Voting is not open/);
  });
- it("ends the match when the last imposter is eliminated",()=>{const {m,code,ids}=setup(4);const imposter=ids.find(id=>m.role(code,id).role==="imposter")!,civilians=ids.filter(id=>id!==imposter);m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);m.vote(code,imposter,civilians[0]);const result=m.vote(code,civilians[2],imposter);expect(result.snapshot.outcome).toBe("civilians");expect(result.snapshot.status).toBe("finished");});
+ it("ends the match when the last imposter is eliminated",()=>{const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);const imposter=ids.find(id=>m.role(code,id).role==="imposter")!,civilians=ids.filter(id=>id!==imposter);m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);m.vote(code,imposter,civilians[0]);const result=m.vote(code,civilians[2],imposter);expect(result.snapshot.outcome).toBe("civilians");expect(result.snapshot.status).toBe("finished");});
  it("censors abusive words on the server while preserving surrounding text",()=>{
   const m=new RoomManager(words),host=m.create("Host",{maxPlayers:10,imposterCount:1,discussionSeconds:0,votingSeconds:0,allowLateJoin:false,mode:"text",anonymousVoting:false},"s0");
   const ids=[host.playerId,m.join(host.roomCode,"P1","s1").playerId,m.join(host.roomCode,"P2","s2").playerId];
@@ -99,7 +99,7 @@ describe("room manager",()=>{
   expect(()=>m.chatMessage(textRoom.roomCode,textRoom.playerId,"hello")).toThrow(/discussion/);
  });
  it("treats an incomplete timed-out ballot as abstentions without inventing votes",()=>{
-  const {m,code,ids}=setup(4);
+  const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
   m.vote(code,ids[0],ids[1]);
   const snapshot=m.transitionAutomatically(code,"results");
   expect(snapshot.phase).toBe("results");
@@ -110,18 +110,18 @@ describe("room manager",()=>{
   expect(result?.points).toEqual({[ids[0]]:0,[ids[1]]:0,[ids[2]]:0,[ids[3]]:0});
  });
  it("counts an incomplete timed ballot as a round toward imposter victory",()=>{
-  const {m,code,ids}=setup(4);
+  const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
   let snapshot=m.getPublicRoom(code);
   for(let round=1;round<=4;round++){
    m.vote(code,ids[0],ids[1]);
    snapshot=m.transitionAutomatically(code,"results");
-   if(round<4){expect(snapshot.status).toBe("playing");m.transition(code,ids[0],"discussion");m.transition(code,ids[0],"voting");}
+   if(round<4){expect(snapshot.status).toBe("playing");m.transition(code,host.playerId,"discussion");m.transition(code,host.playerId,"voting");}
   }
   expect(snapshot.status).toBe("finished");
   expect(snapshot.outcome).toBe("imposters");
  });
  it("ends for imposters only after more than imposters plus two voting rounds",()=>{
-  const {m,host,code,ids}=setup(4);
+  const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
   begin(m,code,host.playerId);
   const firstImposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const civilians=ids.filter(id=>id!==firstImposter);
@@ -136,7 +136,7 @@ describe("room manager",()=>{
   }
  });
  it("keeps roles and the secret word stable between voting rounds",()=>{
-  const {m,host,code,ids}=setup(4);
+  const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
   begin(m,code,host.playerId);
   const roles=ids.map(id=>m.role(code,id).role);
   const wordsBefore=ids.map(id=>m.role(code,id).word);
@@ -147,21 +147,21 @@ describe("room manager",()=>{
   expect(ids.map(id=>m.role(code,id).word)).toEqual(wordsBefore);
  });
  it("includes teammate names only in private imposter roles",()=>{
-  const {m,code,ids}=setup(7,2);
+  const {m,host,code,ids}=setup(7,2);begin(m,code,host.playerId);
   const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   expect(m.role(code,imposter).imposterNames).toHaveLength(1);
   const civilian=ids.find(id=>m.role(code,id).role==="civilian")!;
   expect(m.role(code,civilian).imposterNames).toBeUndefined();
  });
  it("awards points when the voted-out player is an imposter",()=>{
-  const {m,code,ids}=setup(4);
+  const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
   const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const civilians=ids.filter(id=>id!==imposter);
   m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);m.vote(code,imposter,civilians[0]);m.vote(code,civilians[2],imposter);
   expect(m.getPublicRoom(code).matchScores[imposter]).toBe(2);
  });
  it("allows the host to start a rematch with a different word and preserved score ledger",()=>{
-  const {m,host,code,ids}=setup(4);
+  const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
   begin(m,code,host.playerId);
   const player=ids[0];
   m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[2]);m.vote(code,ids[2],ids[1]);m.vote(code,ids[3],ids[1]);
@@ -176,13 +176,13 @@ describe("room manager",()=>{
   expect(newPrivateRole.word??newPrivateRole.hint).not.toBe(previousWord);
  });
  it("requires every eligible player to vote before manual phase advancement",()=>{
-  const {m,host,code,ids}=setup(4);
+  const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
   begin(m,code,host.playerId);
   m.vote(code,ids[0],ids[1]);
   expect(()=>m.transition(code,host.playerId,"results")).toThrow(/every eligible player/);
  });
  it("returns a finished match to a clean lobby without clearing cumulative scores",()=>{
-  const {m,host,code,ids}=setup(4);
+  const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
   begin(m,code,host.playerId);
   const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const civilians=ids.filter(id=>id!==imposter);
@@ -200,13 +200,13 @@ describe("room manager",()=>{
   expect(()=>m.start(host.roomCode,host.playerId)).toThrow(/current number of joined players/);
  });
  it("returns to lobby when the active roster drops below three",()=>{
-  const {m,code}=setup(3);
+  const {m,host,code}=setup(3);begin(m,code,host.playerId);
   const update=m.disconnect("s1");
   expect(update?.snapshot.phase).toBe("lobby");
   expect(m.getPublicRoom(code).status).toBe("lobby");
  });
  it("counts an imposter disconnect as removal from the imposter team",()=>{
-  const {m,code,ids}=setup(4);
+  const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
   const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const socket="s"+ids.indexOf(imposter);
   const update=m.disconnect(socket);
@@ -215,7 +215,7 @@ describe("room manager",()=>{
   expect(update?.snapshot.status).toBe("finished");
  });
  it("resolves the ballot when an unvoted player disconnects",()=>{
-  const {m,code,ids}=setup(4);
+  const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
   const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const civilians=ids.filter(id=>id!==imposter);
   const departing=civilians[2];
