@@ -190,22 +190,6 @@ export class RoomManager {
  playerForSocket(socketId:string){for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer)if(current===socketId)return {code:room.code,playerId};return null;}
  getPublicRoom(code:string){return this.public(this.get(code));}
  resultForPublic(code:string){const room=this.get(code);if(!room.result)return null;return room.settings.anonymousVoting?{...room.result}:{...room.result,votes:{...room.votes}};}
- private resolveCurrentBallot(room:Room,eligible:string[]){
-  const wasRevote=room.pendingTieCandidates.length>0;
-  const imposters=Object.entries(room.roles).filter(([id,role])=>role.role==="imposter"&&eligible.includes(id)).map(([id])=>id);
-  const resolution=resolveVotingRound(eligible,room.votes,imposters,Math.max(1,room.votingRound),room.tieCount);
-  room.result=resolution.vote;room.remainingImposters=resolution.remainingImposters;
-  if(resolution.needsRevote){room.pendingTieCandidates=resolution.vote.leaders;room.tieCount=1;room.votes={};return;}
-  if(wasRevote&&resolution.vote.leaders.length>1){
-   room.result={...resolution.vote,eliminatedPlayerId:null,caught:false,points:Object.fromEntries(eligible.map(id=>[id,0]))};
-   room.pendingTieCandidates=[];room.tieCount=0;room.outcome=null;room.votingRound=resolution.votingRound+1;room.phase="results";return;
-  }
-  room.pendingTieCandidates=[];room.tieCount=0;
-  if(resolution.eliminatedPlayerId){const eliminated=room.players.find(p=>p.id===resolution.eliminatedPlayerId);if(eliminated)eliminated.eliminated=true;}
-  if(resolution.eliminatedPlayerId)for(const [id,points] of Object.entries(resolution.vote.points))room.matchScores[id]=(room.matchScores[id]??0)+points;
-  room.outcome=resolution.outcome;room.votingRound=resolution.votingRound+1;
-  if(resolution.outcome){room.phase="finished";room.status="finished";}else room.phase="results";
- }
  private resetToLobby(room:Room){
   room.status="lobby";room.phase="lobby";room.roles={};room.word=null;room.votes={};room.result=null;room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=0;
   room.players.forEach(p=>p.eliminated=false);
