@@ -206,7 +206,12 @@ export class RoomManager {
  cleanup(){const now=this.now();for(const [code,room] of this.rooms)if(room.expiresAt<=now)this.rooms.delete(code);}
  playerForSocket(socketId:string){for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer)if(current===socketId)return {code:room.code,playerId};return null;}
  getPublicRoom(code:string){return this.public(this.get(code));}
- resultForPublic(code:string){const room=this.get(code);if(!room.result)return null;return room.settings.anonymousVoting?{...room.result}:{...room.result,votes:{...room.votes}};}
+ resultForPublic(code:string){
+  const room=this.get(code);if(!room.result)return null;
+  const result=room.result as VoteResult & {votes?:Record<string,string>};
+  if(room.settings.anonymousVoting){const {votes:_hidden,...publicResult}=result;return publicResult;}
+  return {...result,votes:{...(result.votes??room.votes)}};
+ }
  private resetToLobby(room:Room){
   room.status="lobby";room.phase="lobby";room.roles={};room.word=null;room.votes={};room.result=null;room.votingRound=0;room.tieCount=0;room.pendingTieCandidates=[];room.outcome=null;room.remainingImposters=0;
   room.players.forEach(p=>p.eliminated=false);
