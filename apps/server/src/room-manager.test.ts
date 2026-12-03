@@ -13,12 +13,7 @@ function setup(count=4,imposterCount=1){
 function begin(m:RoomManager,code:string,hostId:string){
  m.start(code,hostId);m.transition(code,hostId,"discussion");m.transition(code,hostId,"voting");
 }
-function voteAll(m:RoomManager,code:string,ids:string[],imposter:string,eliminateImposter=true){
- for(const voter of ids){
-  const target=voter===imposter?ids.find(id=>id!==imposter)!:(eliminateImposter?imposter:ids.find(id=>id!==voter&&id!==imposter)!);
-  m.vote(code,voter,target);
- }
-}
+
 
 describe("room manager",()=>{
  it("creates public room state without secret word or roles",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s1");expect(JSON.stringify(r.snapshot)).not.toContain("Mango");expect(r.snapshot).not.toHaveProperty("word");expect(r.snapshot.players[0]).not.toHaveProperty("role");});
