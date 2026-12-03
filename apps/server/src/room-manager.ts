@@ -43,6 +43,8 @@ export class RoomManager {
    return this.public(room);
   }
   if(next==="results"&&room.phase==="voting"){
+   const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
+   if(!eligible.every(id=>Object.hasOwn(room.votes,id))){throw new Error("Voting cannot end until every eligible player has voted.");}
    this.finishVoting(room);
    return this.public(room);
   }
@@ -128,7 +130,6 @@ export class RoomManager {
   }
   room.phase=room.outcome?"finished":"results";
   if(room.phase==="finished")room.status="finished";
-  room.votes={};
  }
  chatMessage(code:string,playerId:string,message:string){
   const room=this.get(code);
