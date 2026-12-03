@@ -122,16 +122,17 @@ describe("room manager",()=>{
  });
  it("ends for imposters only after more than imposters plus two voting rounds",()=>{
   const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
-  const firstImposter=ids.find(id=>m.role(code,id).role==="imposter")!;
-  const civilians=ids.filter(id=>id!==firstImposter);
-  // Force repeated full ballots where civilians split their votes.
+  const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
+  const civilians=ids.filter(id=>id!==imposter);
   for(let round=1;round<=4;round++){
    m.vote(code,civilians[0],civilians[1]);
-   m.vote(code,civilians[1],civilians[0]);
+   m.vote(code,civilians[1],civilians[2]);
    m.vote(code,civilians[2],civilians[0]);
-   const last=m.vote(code,firstImposter,civilians[1]);
-   if(round<4){expect(last.snapshot.phase).toBe("results");m.transition(code,host.playerId,"discussion");m.transition(code,host.playerId,"voting");}
-   else expect(last.snapshot.outcome).toBe("imposters");
+   // The imposter abstains. Each timed-out incomplete ballot still counts
+   // toward the match limit but cannot eliminate a player.
+   const last=m.transitionAutomatically(code,"results");
+   if(round<4){expect(last.phase).toBe("results");m.transition(code,host.playerId,"discussion");m.transition(code,host.playerId,"voting");}
+   else expect(last.outcome).toBe("imposters");
   }
  });
  it("keeps roles and the secret word stable between voting rounds",()=>{
@@ -139,7 +140,9 @@ describe("room manager",()=>{
   begin(m,code,host.playerId);
   const roles=ids.map(id=>m.role(code,id).role);
   const wordsBefore=ids.map(id=>m.role(code,id).word);
-  m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[2]);m.vote(code,ids[2],ids[1]);m.vote(code,ids[3],ids[1]);
+  const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
+  const civilians=ids.filter(id=>id!==imposter);
+  m.vote(code,civilians[0],civilians[1]);m.vote(code,civilians[1],civilians[2]);m.vote(code,civilians[2],civilians[0]);m.transitionAutomatically(code,"results");
   expect(m.getPublicRoom(code).phase).toBe("results");
   m.transition(code,host.playerId,"discussion");
   expect(ids.map(id=>m.role(code,id).role)).toEqual(roles);
@@ -173,7 +176,7 @@ describe("room manager",()=>{
   expect(after.status).toBe("playing");
   expect(after.phase).toBe("reveal");
   expect(after.matchScores[player]).toBe(before);
-  const newPrivateRole=m.role(code,ids[0]);
+  const newPrivateRole=m.role(code,ids.find(id=>m.role(code,id).role==="civilian")??ids[0]);
   expect(newPrivateRole.word??newPrivateRole.hint).not.toBe(previousWord);
  });
  it("requires every eligible player to vote before manual phase advancement",()=>{
