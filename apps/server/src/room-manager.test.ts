@@ -176,8 +176,9 @@ describe("room manager",()=>{
   expect(after.status).toBe("playing");
   expect(after.phase).toBe("reveal");
   expect(after.matchScores[player]).toBe(before);
-  const newPrivateRole=m.role(code,ids.find(id=>m.role(code,id).role==="civilian")??ids[0]);
-  expect(newPrivateRole.word??newPrivateRole.hint).not.toBe(previousWord);
+  const newPrivateRole=m.role(code,player);
+  expect(newPrivateRole.role).toBe("civilian");
+  expect(newPrivateRole.word).not.toBe(previousWord);
  });
  it("requires every eligible player to vote before manual phase advancement",()=>{
   const {m,host,code,ids}=setup(4);begin(m,code,host.playerId);
