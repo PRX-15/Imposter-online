@@ -42,7 +42,7 @@ export class RoomManager {
    room.phase="voting";
    return this.public(room);
   }
-  if(next==="results"&&room.phase==="voting"){
+  if(next==="results"&&isVotingPhase(room)){
    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
    if(!eligible.every(id=>Object.hasOwn(room.votes,id))){throw new Error("Voting cannot end until every eligible player has voted.");}
    this.finishVoting(room);
@@ -80,7 +80,7 @@ export class RoomManager {
    room.phase="voting";
    return this.public(room);
   }
-  if(next==="results"&&room.phase==="voting"){
+  if(next==="results"&&isVotingPhase(room)){
    this.finishVoting(room);
    return this.public(room);
   }
@@ -106,14 +106,15 @@ export class RoomManager {
   const eligibleImposters=Object.entries(room.roles).filter(([id,role])=>role.role==="imposter"&&eligible.includes(id)).map(([id])=>id);
   if(!leaders.length){
    room.result={totals,leaders:[],caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
-   room.outcome=null;room.pendingTieCandidates=[];room.tieCount=0;room.votingRound++;
+   room.outcome=room.votingRound>room.settings.imposterCount+2?"imposters":null;room.pendingTieCandidates=[];room.tieCount=0;room.votingRound++;
   }else if(leaders.length>1&&!wasRevote){
    room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
    room.pendingTieCandidates=[...leaders];room.tieCount=1;room.votes={};
    return;
   }else if(leaders.length>1&&wasRevote){
-   room.result={totals,leaders,caught:false,eliminatedPlayerId:null,points:Object.fromEntries(eligible.map(id=>[id,0]))};
-   room.pendingTieCandidates=[];room.tieCount=0;room.outcome=null;room.votingRound++;
+   const resolution=resolveVotingRound(eligible,room.votes,eligibleImposters,Math.max(1,room.votingRound),1);
+   room.result=resolution.vote;room.pendingTieCandidates=[];room.tieCount=0;
+   room.outcome=resolution.outcome;room.votingRound=resolution.votingRound+1;
   }else{
    const resolution=resolveVotingRound(eligible,room.votes,eligibleImposters,Math.max(1,room.votingRound),wasRevote?1:0);
    room.result=resolution.vote;
@@ -174,7 +175,7 @@ export class RoomManager {
    if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id))){this.finishVoting(room);}
    else if(eligible.length<3){room.phase="results";room.result=null;room.pendingTieCandidates=[];}
   }
-  if(room.phase==="finished"&&room.outcome){room.votes={};room.pendingTieCandidates=[];room.tieCount=0;}
+  if(room.status==="finished"&&room.outcome){room.votes={};room.pendingTieCandidates=[];room.tieCount=0;}
  }
  disconnect(socketId:string){
   for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer){
