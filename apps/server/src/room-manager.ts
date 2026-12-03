@@ -176,24 +176,15 @@ export class RoomManager {
   if(room.phase==="finished"&&room.outcome){room.votes={};room.pendingTieCandidates=[];room.tieCount=0;}
  }
  disconnect(socketId:string){
-  for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer){if(current!==socketId)continue;
+  for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer){
+   if(current!==socketId)continue;
    const player=room.players.find(p=>p.id===playerId);
    const removedImposter=room.roles[playerId]?.role==="imposter"&&!!player&&!player.eliminated;
-   room.socketByPlayer.delete(playerId);room.players=room.players.filter(p=>p.id!==playerId);delete room.roles[playerId];delete room.votes[playerId];
-   if(room.status==="playing"&&removedImposter)room.remainingImposters=Math.max(0,room.remainingImposters-1);
-   for(const [voter,target] of Object.entries(room.votes))if(target===playerId)delete room.votes[voter];
-   room.pendingTieCandidates=room.pendingTieCandidates.filter(id=>id!==playerId);if(playerId===room.hostPlayerId)this.promoteHost(room);
+   this.removePlayer(room,playerId,removedImposter);
    if(room.players.length===0){this.rooms.delete(room.code);return null;}
-   if(room.status==="playing"&&room.remainingImposters===0){room.outcome="civilians";room.phase="finished";room.status="finished";}
-   if(room.status==="playing"&&room.players.length<3){this.resetToLobby(room);}
-   if(isVotingPhase(room)){
-    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
-    if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
-    else if(eligible.length<3){room.phase="results";room.result=null;room.pendingTieCandidates=[];}
-   }
-   if(room.phase==="finished"&&room.outcome){room.votes={};room.pendingTieCandidates=[];room.tieCount=0;}
    return {code:room.code,snapshot:this.public(room)};
-  }return null;
+  }
+  return null;
  }
  cleanup(){const now=this.now();for(const [code,room] of this.rooms)if(room.expiresAt<=now)this.rooms.delete(code);}
  playerForSocket(socketId:string){for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer)if(current===socketId)return {code:room.code,playerId};return null;}
