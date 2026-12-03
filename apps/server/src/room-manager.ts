@@ -151,20 +151,29 @@ export class RoomManager {
   const target=room.players.find(p=>p.id===targetPlayerId);if(!target)throw new Error("Player not found.");
   const targetSocket=room.socketByPlayer.get(targetPlayerId)??null;
   const removedImposter=room.roles[targetPlayerId]?.role==="imposter"&&!target.eliminated;
-  room.socketByPlayer.delete(targetPlayerId);room.players=room.players.filter(p=>p.id!==targetPlayerId);delete room.roles[targetPlayerId];delete room.votes[targetPlayerId];
-  if(room.status==="playing"&&removedImposter)room.remainingImposters=Math.max(0,room.remainingImposters-1);
-  for(const [voter,votedTarget] of Object.entries(room.votes))if(votedTarget===targetPlayerId)delete room.votes[voter];
-  room.pendingTieCandidates=room.pendingTieCandidates.filter(id=>id!==targetPlayerId);if(room.pendingTieCandidates.length<2&&room.tieCount===1){room.pendingTieCandidates=[];room.tieCount=0;}
+  this.removePlayer(room,targetPlayerId,removedImposter);
   if(room.players.length===0){this.rooms.delete(room.code);return {targetSocket,snapshot:this.public(room)};}
-  if(room.status==="playing"&&room.remainingImposters===0){room.outcome="civilians";room.phase="finished";room.status="finished";}
-  if(room.status==="playing"&&room.players.length<3){this.resetToLobby(room);}
+  return {targetSocket,snapshot:this.public(room)};
+ }
+ private removePlayer(room:Room,playerId:string,removedImposter:boolean){
+  room.socketByPlayer.delete(playerId);room.players=room.players.filter(p=>p.id!==playerId);
+  delete room.roles[playerId];delete room.votes[playerId];
+  if(room.status==="playing"&&removedImposter)room.remainingImposters=Math.max(0,room.remainingImposters-1);
+  for(const [voter,target] of Object.entries(room.votes))if(target===playerId)delete room.votes[voter];
+  room.pendingTieCandidates=room.pendingTieCandidates.filter(id=>id!==playerId);
+  if(room.pendingTieCandidates.length<2&&room.tieCount===1){room.pendingTieCandidates=[];room.tieCount=0;}
+  if(playerId===room.hostPlayerId)this.promoteHost(room);
+  if(room.players.length===0)return;
+  if(room.status==="playing"&&room.remainingImposters===0){
+   room.outcome="civilians";room.phase="finished";room.status="finished";
+  }
+  if(room.status==="playing"&&room.players.length<3)this.resetToLobby(room);
   if(isVotingPhase(room)){
    const eligible=room.players.filter(p=>!p.eliminated).map(p=>p.id);
-   if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id)))this.resolveCurrentBallot(room,eligible);
+   if(eligible.length>=3&&eligible.every(id=>Object.hasOwn(room.votes,id))){this.finishVoting(room);}
    else if(eligible.length<3){room.phase="results";room.result=null;room.pendingTieCandidates=[];}
   }
   if(room.phase==="finished"&&room.outcome){room.votes={};room.pendingTieCandidates=[];room.tieCount=0;}
-  return {targetSocket,snapshot:this.public(room)};
  }
  disconnect(socketId:string){
   for(const room of this.rooms.values())for(const [playerId,current] of room.socketByPlayer){if(current!==socketId)continue;
