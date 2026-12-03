@@ -8,8 +8,16 @@ function setup(count=4,imposterCount=1){
  const host={playerId:created.playerId,roomCode:created.roomCode,roomId:created.roomId,snapshot:created.snapshot};
  const joined:Array<{playerId:string;snapshot:typeof created.snapshot}>=[{playerId:host.playerId,snapshot:host.snapshot}];
  for(let i=1;i<count;i++){const next=m.join(host.roomCode,`P${i}`,`s${i}`);joined.push({playerId:next.playerId,snapshot:next.snapshot});}
- m.start(host.roomCode,host.playerId);m.transition(host.roomCode,host.playerId,"discussion");m.transition(host.roomCode,host.playerId,"voting");
  return {m,host,joined,code:host.roomCode,ids:joined.map(p=>p.playerId)};
+}
+function begin(m:RoomManager,code:string,hostId:string){
+ m.start(code,hostId);m.transition(code,hostId,"discussion");m.transition(code,hostId,"voting");
+}
+function voteAll(m:RoomManager,code:string,ids:string[],imposter:string,eliminateImposter=true){
+ for(const voter of ids){
+  const target=voter===imposter?ids.find(id=>id!==imposter)!:(eliminateImposter?imposter:ids.find(id=>id!==voter&&id!==imposter)!);
+  m.vote(code,voter,target);
+ }
 }
 
 describe("room manager",()=>{
@@ -84,6 +92,7 @@ describe("room manager",()=>{
  });
  it("rejects chat in Classic mode and outside discussion",()=>{
   const {m,host,code,ids}=setup(4);
+  begin(m,code,host.playerId);
   expect(()=>m.chatMessage(code,ids[1],"hello")).toThrow(/Text mode/);
   const textRoom=m.create("A",{maxPlayers:10,imposterCount:1,discussionSeconds:0,votingSeconds:0,allowLateJoin:false,mode:"text"},"t0");
   m.join(textRoom.roomCode,"B","t1");m.join(textRoom.roomCode,"C","t2");m.start(textRoom.roomCode,textRoom.playerId);
@@ -113,6 +122,7 @@ describe("room manager",()=>{
  });
  it("ends for imposters only after more than imposters plus two voting rounds",()=>{
   const {m,host,code,ids}=setup(4);
+  begin(m,code,host.playerId);
   const firstImposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const civilians=ids.filter(id=>id!==firstImposter);
   // Force repeated no-elimination rounds while preserving roles/word.
@@ -127,6 +137,7 @@ describe("room manager",()=>{
  });
  it("keeps roles and the secret word stable between voting rounds",()=>{
   const {m,host,code,ids}=setup(4);
+  begin(m,code,host.playerId);
   const roles=ids.map(id=>m.role(code,id).role);
   const wordsBefore=ids.map(id=>m.role(code,id).word);
   m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[2]);m.vote(code,ids[2],ids[1]);m.vote(code,ids[3],ids[1]);
@@ -151,6 +162,7 @@ describe("room manager",()=>{
  });
  it("allows the host to start a rematch with a different word and preserved score ledger",()=>{
   const {m,host,code,ids}=setup(4);
+  begin(m,code,host.playerId);
   const player=ids[0];
   m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[2]);m.vote(code,ids[2],ids[1]);m.vote(code,ids[3],ids[1]);
   const before=m.getPublicRoom(code).matchScores[player]??0;
@@ -165,11 +177,13 @@ describe("room manager",()=>{
  });
  it("requires every eligible player to vote before manual phase advancement",()=>{
   const {m,host,code,ids}=setup(4);
+  begin(m,code,host.playerId);
   m.vote(code,ids[0],ids[1]);
   expect(()=>m.transition(code,host.playerId,"results")).toThrow(/every eligible player/);
  });
  it("returns a finished match to a clean lobby without clearing cumulative scores",()=>{
   const {m,host,code,ids}=setup(4);
+  begin(m,code,host.playerId);
   const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const civilians=ids.filter(id=>id!==imposter);
   m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);m.vote(code,imposter,civilians[0]);m.vote(code,civilians[2],imposter);
@@ -236,6 +250,7 @@ describe("room manager",()=>{
  it("allows host settings updates in lobby and rejects unauthorized or unsafe changes",()=>{const m=new RoomManager(words),r=m.create("Host",undefined,"s0"),guest=m.join(r.roomCode,"Guest","s1");const settings={...r.snapshot.settings,maxPlayers:12,discussionSeconds:240};expect(m.updateSettings(r.roomCode,r.playerId,settings).settings).toEqual(settings);expect(()=>m.updateSettings(r.roomCode,guest.playerId,settings)).toThrow(/Only the host/);expect(()=>m.updateSettings(r.roomCode,r.playerId,{...settings,maxPlayers:3})).toThrow(/capacity/);});
  it("allows the host to change settings between rounds",()=>{
   const {m,host,code,ids}=setup(4);
+  begin(m,code,host.playerId);
   m.vote(code,ids[0],ids[1]);m.vote(code,ids[1],ids[2]);m.vote(code,ids[2],ids[1]);m.vote(code,ids[3],ids[1]);
   const settings={...m.getPublicRoom(code).settings,discussionSeconds:60,votingSeconds:30};
   expect(m.updateSettings(code,host.playerId,settings).settings).toEqual(settings);
