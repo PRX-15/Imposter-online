@@ -213,7 +213,7 @@ export class RoomManager {
  resultForPublic(code:string){
   const room=this.get(code);if(!room.result)return null;
   const result=room.result as VoteResult & {votes?:Record<string,string>};
-  if(room.settings.anonymousVoting){const {votes:_hidden,...publicResult}=result;return publicResult;}
+  if(room.settings.anonymousVoting){const publicResult={...result};delete publicResult.votes;return publicResult;}
   return {...result,votes:{...(result.votes??room.votes)}};
  }
  private resetToLobby(room:Room){
