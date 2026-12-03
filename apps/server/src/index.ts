@@ -11,11 +11,12 @@ import type { GamePhase, GameSettings } from "@imposter/game-engine";
 type SocketAck = (response: unknown) => void;
 type SocketEventHandler<T> = (payload: T, ack?: SocketAck) => void;
 
-const app=express(),webOrigin=process.env.WEB_ORIGIN??"http://localhost:3000";
-app.use(cors({origin:webOrigin}));app.use(express.json({limit:"16kb"}));
+const app=express(),webOrigins=(process.env.WEB_ORIGIN??"http://localhost:3000").split(",").map(value=>value.trim()).filter(Boolean);
+const originAllowed=(origin:string|undefined)=>!origin||webOrigins.includes(origin);
+app.use(cors({origin:(origin,callback)=>callback(originAllowed(origin)?null:new Error("Origin not allowed."),originAllowed(origin))}));app.use(express.json({limit:"16kb"}));
 app.use(rateLimit({windowMs:60_000,limit:120,standardHeaders:true,legacyHeaders:false}));
 app.get("/health",(_req,res)=>res.json({ok:true,service:"imposter-online-server"}));
-const httpServer=createServer(app),io=new Server(httpServer,{cors:{origin:webOrigin,methods:["GET","POST"]},maxHttpBufferSize:16_384});
+const httpServer=createServer(app),io=new Server(httpServer,{cors:{origin:(origin,callback)=>callback(originAllowed(origin)?null:new Error("Origin not allowed."),originAllowed(origin)),methods:["GET","POST"]},maxHttpBufferSize:16_384});
 const rooms=new RoomManager(WORD_DATABASE),eventWindows=new Map<string,{start:number;count:number}>(),phaseTimers=new Map<string,NodeJS.Timeout>(),phaseDeadlines=new Map<string,number>();
 function clearPhaseTimer(code:string){const timer=phaseTimers.get(code);if(timer)clearTimeout(timer);phaseTimers.delete(code);phaseDeadlines.delete(code);}
 function clearRoomTimerIfInactive(code:string,phase:GamePhase){if(phase!=="discussion"&&phase!=="voting")clearPhaseTimer(code);}
@@ -46,7 +47,7 @@ function armPhaseTimer(code:string,snapshot:{phase:GamePhase;settings:GameSettin
 }
 function allowEvent(socketId:string){const now=Date.now(),current=eventWindows.get(socketId);if(!current||now-current.start>10_000){eventWindows.set(socketId,{start:now,count:1});return true;}current.count++;return current.count<=35;}
 function fail(ack:((response:unknown)=>void)|undefined,error:unknown){ack?.({ok:false,error:error instanceof Error?error.message:"Request failed."});}
-io.use((socket,next)=>{const origin=socket.handshake.headers.origin;if(origin&&origin!==webOrigin)return next(new Error("Origin not allowed."));next();});
+io.use((socket,next)=>{const origin=socket.handshake.headers.origin;if(!originAllowed(origin))return next(new Error("Origin not allowed."));next();});
 io.on("connection",socket=>{
  const on=<T,>(event:string,handler:SocketEventHandler<T>)=>socket.on(event,(payload:T,ack?:SocketAck)=>{if(!allowEvent(socket.id)){fail(ack,new Error("Too many requests. Slow down."));return;}handler(payload,ack);});
  on("room:create",(data:{nickname:string;settings?:GameSettings},ack)=>{
