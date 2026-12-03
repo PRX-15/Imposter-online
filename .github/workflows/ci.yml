@@ -13,6 +13,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: imposter-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -21,18 +24,26 @@ jobs:
   verify:
     name: Typecheck, tests, lint and build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Install dependencies
-        run: npm install --include=dev
+        run: npm ci --include=dev
+      - name: Build shared packages
+        run: |
+          npm run build --workspace @imposter/game-engine
+          npm run build --workspace @imposter/word-database
       - name: Typecheck
-        run: npm run typecheck
+        run: |
+          npm run typecheck --workspace @imposter/web
+          npm run typecheck --workspace @imposter/server
       - name: Unit and server tests
         run: npm test
       - name: Lint
         run: npm run lint
-      - name: Build
+      - name: Production build
         run: npm run build
