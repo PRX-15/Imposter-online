@@ -19,7 +19,6 @@ app.get("/health",(_req,res)=>res.json({ok:true,service:"imposter-online-server"
 const httpServer=createServer(app),io=new Server(httpServer,{cors:{origin:(origin,callback)=>callback(originAllowed(origin)?null:new Error("Origin not allowed."),originAllowed(origin)),methods:["GET","POST"]},maxHttpBufferSize:16_384});
 const rooms=new RoomManager(WORD_DATABASE),eventWindows=new Map<string,{start:number;count:number}>(),phaseTimers=new Map<string,NodeJS.Timeout>(),phaseDeadlines=new Map<string,number>();
 function clearPhaseTimer(code:string){const timer=phaseTimers.get(code);if(timer)clearTimeout(timer);phaseTimers.delete(code);phaseDeadlines.delete(code);}
-function clearRoomTimerIfInactive(code:string,phase:GamePhase){if(phase!=="discussion"&&phase!=="voting")clearPhaseTimer(code);}
 function armPhaseTimer(code:string,snapshot:{phase:GamePhase;settings:GameSettings;votingRound:number;tieCount:number}){
  clearPhaseTimer(code);
  const duration=snapshot.phase==="discussion"?snapshot.settings.discussionSeconds:snapshot.phase==="voting"?(snapshot.settings.votingSeconds??0):0;
