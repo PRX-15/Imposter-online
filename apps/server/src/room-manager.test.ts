@@ -125,8 +125,8 @@ describe("room manager",()=>{
   const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const civilians=ids.filter(id=>id!==imposter);
   for(let round=1;round<=4;round++){
-   m.vote(code,civilians[0],civilians[1]);
-   m.vote(code,civilians[1],civilians[2]);
+   m.vote(code,civilians[0],imposter);
+   m.vote(code,civilians[1],imposter);
    const last=m.transitionAutomatically(code,"results");
    if(round<4){expect(last.phase).toBe("results");m.transition(code,host.playerId,"discussion");m.transition(code,host.playerId,"voting");}
    else expect(last.outcome).toBe("imposters");
@@ -139,7 +139,7 @@ describe("room manager",()=>{
   const wordsBefore=ids.map(id=>m.role(code,id).word);
   const imposter=ids.find(id=>m.role(code,id).role==="imposter")!;
   const civilians=ids.filter(id=>id!==imposter);
-  m.vote(code,civilians[0],civilians[1]);m.vote(code,civilians[1],civilians[2]);
+  m.vote(code,civilians[0],imposter);m.vote(code,civilians[1],imposter);
   const resolved=m.transitionAutomatically(code,"results");
   expect(resolved.phase).toBe("results");
   m.transition(code,host.playerId,"discussion");
