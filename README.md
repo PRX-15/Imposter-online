@@ -2,7 +2,7 @@
 
 A mobile-first, online social-deduction game. The target experience has two online play styles: **Classic** (players discuss in person while the server manages the match) and **Text** (players discuss and vote through in-game chat).
 
-> **Development status:** The online multiplayer overhaul is in active implementation on `main`. Major gameplay systems are present, but consolidated test/build verification and deployment configuration are still pending. Do not treat the current deployment as production-ready.
+> **Development status (5 December 2026):** The current `main` branch passes the GitHub Actions verification workflow (typecheck, tests, lint and production build). This is a verified build state, not a claim of production-grade uptime. Vercel and Render settings are being aligned with the monorepo configuration; check the provider dashboards for the latest deployment health.
 
 ## Stack
 
@@ -66,7 +66,7 @@ The agreed target scope is:
 - Match scores should accumulate across rematches in the same room.
 - The same word and roles persist through voting rounds in one match; only a rematch assigns a new word and new roles.
 
-These are target requirements, not a claim that every item is already implemented. See the current source and CI status before relying on any individual feature.
+These are target requirements, not a claim that every item is fully validated in live multiplayer. See the current source and CI status before relying on an individual runtime path.
 
 ## Deployment (free tiers only)
 
@@ -74,23 +74,41 @@ The project is intended to use the free plans only. Do not upgrade, add paid res
 
 ### Web client (Vercel Hobby / Free)
 
-Deploy the repository root as a Next.js project. Configure:
+The web app is in `apps/web`, while its workspace dependencies live at the repository root. The Vercel project should use:
 
-- `NEXT_PUBLIC_GAME_SERVER_URL`: the public HTTPS origin of the Render web service, without a trailing slash.
+- **Git repository:** `PRX-15/Imposter-online`
+- **Production branch:** `main`
+- **Root Directory:** `apps/web`
+- **Install Command:** `cd ../.. && npm install --include=dev`
+- **Build Command:** `cd ../.. && npm run build --workspace @imposter/game-engine && npm run build --workspace @imposter/word-database && npm run build --workspace @imposter/web`
+- **Output Directory:** leave unset / framework default (`.next` relative to `apps/web`)
+- **Node.js:** 22.x
+- **Environment variable:** `NEXT_PUBLIC_GAME_SERVER_URL` — the public HTTPS origin of the live Render server, without a trailing slash.
 
-Redeploy after changing environment variables. Do not use localhost in production.
+Do not set the output directory to `apps/web/.next` while the Vercel root directory is already `apps/web`; that produces a duplicated path and a deployment artifact lookup failure. Redeploy after changing environment variables. Do not use localhost in production.
 
 ### Realtime server (Render Free Web Service)
 
-The repository includes `render.yaml` for a Node web service. It runs the compiled Socket.IO server as a long-lived process and uses `/health` for its health check.
+The repository includes `render.yaml` for one Node web service. It runs the compiled Socket.IO server as a long-lived process and exposes `/health` for its health check.
 
-Configure:
-
-- `WEB_ORIGIN`: the exact public Vercel site origin, without a trailing slash.
+- **Git repository:** `PRX-15/Imposter-online`
+- **Branch:** `main`
+- **Root Directory:** repository root (empty)
+- **Build Command:** `npm install --include=dev && npm run build --workspace @imposter/game-engine && npm run build --workspace @imposter/word-database && npm run build --workspace @imposter/server`
+- **Start Command:** `npm run start --workspace @imposter/server`
+- **Health Check Path:** `/health`
+- **Environment:** `NODE_ENV=production` and `WEB_ORIGIN` set to the exact public Vercel site origin, without a trailing slash.
 
 Render injects `PORT`; the server uses it automatically. Keep the service root directory empty so workspace dependencies and shared packages are available.
 
 The server must run as a Render Web Service, not a serverless function, for Socket.IO connections. The Free instance may spin down while idle and may have cold-start delay. This is an inherent availability limitation of the selected free tier; the application must not assume always-on service.
+
+### Operational notes
+
+- Keep a single canonical Render server URL in Vercel's `NEXT_PUBLIC_GAME_SERVER_URL`.
+- Avoid running multiple independent Render services for the same live room system: each service has its own in-memory room state and users connected to different instances cannot see the same rooms.
+- Confirm that the configured Render service has the `/health` check and that `WEB_ORIGIN` matches the deployed Vercel domain exactly.
+- Verify Vercel production deployment status and the Render service's latest deploy after every configuration change.
 
 ## Implemented foundation (current branch)
 
@@ -102,7 +120,7 @@ The server must run as a Render Web Service, not a serverless function, for Sock
 - Text chat is accepted only during Text-mode discussion and moderated server-side.
 - Room snapshots include a match-score ledger for rematch scoring.
 
-The web UI exposes the online room creation, two modes, timer settings, voting, and lobby controls. Server-authoritative timed phases, server-side chat filtering, host controls, and match-score storage are present in the codebase. The gameplay flow still requires consolidated validation. In particular, CI has deliberately been deferred until the implementation pass is complete; do not infer a green build from the presence of these features.
+The web UI exposes online room creation, both modes, timer settings, voting, and lobby controls. CI passing proves the code typechecks, its automated tests pass, lint passes, and a production build completes. It does not by itself validate real multi-device Socket.IO behavior, deploy health, or resilience to server restarts.
 
 ## Current technical limitations
 
