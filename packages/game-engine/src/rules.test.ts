@@ -1,53 +1,106 @@
 import { describe, expect, it } from "vitest";
-import { assignRoles, chooseWord, validatePlayerNames, validateSettings, validateVote } from "./rules.js";
-import { DEFAULT_SETTINGS, imposterLimitForPlayers, type Player } from "./types.js";
+import {
+  DEFAULT_SETTINGS,
+  assignRoles,
+  chooseWord,
+  imposterLimitForPlayers,
+  quorumReached,
+  validateSettings,
+  validateVote,
+  votesNeeded,
+  type Player,
+  type WordEntry
+} from "./index.js";
 
-const players: Player[] = Array.from({ length: 20 }, (_, index) => ({
-  id: `p${index}`, name: `Player ${index + 1}`, connected: true, isHost: index === 0, eliminated: false
-}));
-const word = { word: "Mango", word_hi: "आम", category: "Fruits", category_hi: "फल", hint: "Orchard", hint_hi: "बाग़" };
+const players = (n: number): Player[] =>
+  Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, connected: true, isHost: i === 0, eliminated: false }));
+const word: WordEntry = { word: "Tea", word_hi: "चाय", category: "Drinks", category_hi: "पेय" };
 
-describe("game rules", () => {
-  it("accepts 3 through 20 unique player names", () => {
-    expect(validatePlayerNames(["A", "B", "C"])).toHaveLength(3);
-    expect(validatePlayerNames(Array.from({ length: 20 }, (_, i) => `P${i}`))).toHaveLength(20);
-  });
-  it("rejects duplicate, blank and excessive player names", () => {
-    expect(() => validatePlayerNames(["A", "a", "C"])).toThrow(/unique/);
-    expect(() => validatePlayerNames(["A", " ", "C"])).toThrow();
-    expect(() => validatePlayerNames(Array.from({ length: 21 }, (_, i) => `P${i}`))).toThrow();
-  });
-  it("sets imposter limits from player count", () => {
+describe("imposter limits", () => {
+  it("follows the player-count table", () => {
     expect([3, 6, 7, 10, 11, 15, 16, 20].map(imposterLimitForPlayers)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
   });
-  it("validates settings and both timer limits", () => {
-    validateSettings(DEFAULT_SETTINGS);
-    validateSettings({ ...DEFAULT_SETTINGS, maxPlayers: 20, imposterCount: 4, discussionSeconds: 1800, votingSeconds: 300 });
-    expect(() => validateSettings({ ...DEFAULT_SETTINGS, maxPlayers: 6, imposterCount: 2 })).toThrow(/between 1 and 1/);
-    expect(() => validateSettings({ ...DEFAULT_SETTINGS, discussionSeconds: 1801 })).toThrow(/1800/);
-    expect(() => validateSettings({ ...DEFAULT_SETTINGS, votingSeconds: 301 })).toThrow(/300/);
+  it("rejects player counts outside 3-20", () => {
+    expect(() => imposterLimitForPlayers(2)).toThrow();
+    expect(() => imposterLimitForPlayers(21)).toThrow();
   });
-  it("assigns the configured number of imposters and keeps the word private", () => {
-    const roles = assignRoles(players, word, 4, () => 0.42);
-    expect(Object.values(roles).filter((role) => role.role === "imposter")).toHaveLength(4);
-    expect(Object.values(roles).filter((role) => role.role === "imposter").map(role => role.hint)).toEqual(["Orchard","Orchard","Orchard","Orchard"]);
-    expect(Object.values(roles).filter((role) => role.role === "civilian").every(role => role.word === "Mango")).toBe(true);
+});
+
+describe("settings validation", () => {
+  it("accepts the defaults", () => expect(() => validateSettings(DEFAULT_SETTINGS)).not.toThrow());
+  it("limits imposters by room capacity", () => {
+    expect(() => validateSettings({ ...DEFAULT_SETTINGS, maxPlayers: 6, imposterCount: 2 })).toThrow();
+    expect(() => validateSettings({ ...DEFAULT_SETTINGS, maxPlayers: 20, imposterCount: 4 })).not.toThrow();
   });
-  it("rejects too many imposters for a given player count", () => {
-    expect(() => assignRoles(players.slice(0, 5), word, 2)).toThrow(/between 1 and 1/);
-    expect(() => assignRoles(players.slice(0, 7), word, 3)).toThrow(/between 1 and 2/);
+  it("allows free-entry timers within the maximums", () => {
+    expect(() => validateSettings({ ...DEFAULT_SETTINGS, discussionSeconds: 437, votingSeconds: 93 })).not.toThrow();
+    expect(() => validateSettings({ ...DEFAULT_SETTINGS, discussionSeconds: 1800, votingSeconds: 300 })).not.toThrow();
   });
-  it("never gives the secret word to an imposter", () => {
-    const roles = assignRoles(players.slice(0, 3), word, 1, () => 0);
-    expect(Object.values(roles).find(role => role.role === "imposter")).toMatchObject({
-      word: null, word_hi: null, hint: "Orchard", hint_hi: "बाग़", category: "Fruits", category_hi: "फल"
-    });
+  it("rejects timers above the maximums or below ten seconds", () => {
+    expect(() => validateSettings({ ...DEFAULT_SETTINGS, discussionSeconds: 1801 })).toThrow();
+    expect(() => validateSettings({ ...DEFAULT_SETTINGS, votingSeconds: 301 })).toThrow();
+    expect(() => validateSettings({ ...DEFAULT_SETTINGS, discussionSeconds: 5 })).toThrow();
+    expect(() => validateSettings({ ...DEFAULT_SETTINGS, votingSeconds: 9 })).toThrow();
   });
-  it("avoids immediately repeating a word when alternatives exist", () => {
-    expect(chooseWord([word, { ...word, word: "Apple" }], "Mango", () => 0).word).toBe("Apple");
+  it("treats zero as no timer", () => {
+    expect(() => validateSettings({ ...DEFAULT_SETTINGS, discussionSeconds: 0, votingSeconds: 0 })).not.toThrow();
   });
-  it("rejects self-votes and duplicate votes", () => {
-    expect(() => validateVote("p1", "p1", ["p1", "p2", "p3"], {})).toThrow();
-    expect(() => validateVote("p1", "p2", ["p1", "p2", "p3"], { p1: "p3" })).toThrow();
+  it("rejects unknown modes", () => {
+    expect(() => validateSettings({ ...DEFAULT_SETTINGS, mode: "weird" as never })).toThrow();
+  });
+});
+
+describe("role assignment", () => {
+  it("gives civilians the word and imposters only the hint", () => {
+    const roles = assignRoles(players(5), word, 1, () => 0.3);
+    const imposters = Object.values(roles).filter((r) => r.role === "imposter");
+    expect(imposters).toHaveLength(1);
+    expect(imposters[0].word).toBeNull();
+    expect(imposters[0].hint).toBe("Drinks");
+    for (const role of Object.values(roles)) if (role.role === "civilian") expect(role.word).toBe("Tea");
+  });
+  it("refuses more imposters than the player count allows", () => {
+    expect(() => assignRoles(players(6), word, 2)).toThrow();
+  });
+});
+
+describe("word choice", () => {
+  const pool: WordEntry[] = ["A", "B", "C"].map((w) => ({ word: w, word_hi: w, category: "X", category_hi: "X" }));
+  it("never returns a used word while unused words remain", () => {
+    const used = new Set<string>();
+    for (let i = 0; i < 3; i++) {
+      const next = chooseWord(pool, used);
+      expect(used.has(next.word)).toBe(false);
+      used.add(next.word);
+    }
+    expect(used.size).toBe(3);
+  });
+  it("falls back to the whole pool when everything is used", () => {
+    expect(() => chooseWord(pool, new Set(["A", "B", "C"]))).not.toThrow();
+  });
+  it("throws on an empty database", () => expect(() => chooseWord([])).toThrow());
+});
+
+describe("votes", () => {
+  const ids = ["a", "b", "c"];
+  it("blocks self-votes", () => expect(() => validateVote("a", "a", ids)).toThrow(/themselves/));
+  it("allows changing a vote (no already-voted check)", () => {
+    expect(() => validateVote("a", "b", ids)).not.toThrow();
+    expect(() => validateVote("a", "c", ids)).not.toThrow();
+  });
+  it("restricts revotes to the allowed targets", () => {
+    expect(() => validateVote("a", "c", ids, ["b"])).toThrow(/tied/);
+  });
+  it("rejects players who are not eligible", () => expect(() => validateVote("x", "a", ids)).toThrow());
+});
+
+describe("voting quorum", () => {
+  it("needs half the living players, rounded up", () => {
+    expect([2, 3, 4, 5, 20].map(votesNeeded)).toEqual([1, 2, 2, 3, 10]);
+  });
+  it("checks the quorum", () => {
+    expect(quorumReached(2, 4)).toBe(true);
+    expect(quorumReached(1, 4)).toBe(false);
+    expect(quorumReached(0, 0)).toBe(false);
   });
 });

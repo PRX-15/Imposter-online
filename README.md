@@ -2,7 +2,7 @@
 
 A mobile-first, online social-deduction game. The target experience has two online play styles: **Classic** (players discuss in person while the server manages the match) and **Text** (players discuss and vote through in-game chat).
 
-> **Development status (5 December 2026):** The current `main` branch passes the GitHub Actions verification workflow (typecheck, tests, lint and production build). This is a verified build state, not a claim of production-grade uptime. Vercel and Render settings are being aligned with the monorepo configuration; check the provider dashboards for the latest deployment health.
+> **Development status (late December 2026):** the full rules overhaul below is implemented and covered by automated tests (engine, server, socket integration, bot simulations and UI component tests). Real multi-device play on the free Vercel and Render tiers still needs manual testing; check the provider dashboards for deployment health.
 
 ## Stack
 
@@ -49,24 +49,21 @@ npm run build
 
 GitHub Actions runs the typecheck, unit/server tests, lint and production build on pushes to `main`.
 
-## Target game rules
+## Game rules
 
-The agreed target scope is:
-
-- Online-only experience; Local Mode is being removed.
-- 3–20 players per room.
-- Choose 1–4 imposters, with the maximum determined by total player count: 3–6 players: 1; 7–10: 2; 11–15: 3; 16–20: 4.
-- Imposters know who their fellow imposters are and receive the same hint. Civilians receive the secret word. Imposters must not receive the actual word.
-- English and Hindi words/categories.
-- Host controls for room settings, kicking players, and starting/advancing the game.
-- Two online modes: Classic discussion (in-person) and Text discussion/chat.
-- Optional discussion and voting timers. Timed phases should advance automatically; untimed phases are advanced manually by the host.
-- Anonymous voting is configurable; when enabled, individual vote totals are not shown in the results UI. A tied vote is repeated among the tied candidates; a second tie causes no elimination.
-- Disconnected players are removed immediately. There is no reconnect or grace period; they must join again as a new player. An active imposter departure updates the remaining-imposter count. If fewer than three players remain, the match resets to the lobby.
-- Match scores should accumulate across rematches in the same room.
-- The same word and roles persist through voting rounds in one match; only a rematch assigns a new word and new roles.
-
-These are target requirements, not a claim that every item is fully validated in live multiplayer. See the current source and CI status before relying on an individual runtime path.
+- Online only (there is no local/offline mode). 3-20 players per room.
+- 1-4 imposters, limited by the number of players: 3-6 players: 1; 7-10: 2; 11-15: 3; 16-20: 4. Starting is blocked with a message when the room is set to more imposters than the joined players allow.
+- Imposters know their fellow imposters. Civilians get the secret word; imposters get a hint (the category) and never the word. Words are English + Hindi. A word is not repeated in a room until the whole pool has been used.
+- Two discussion modes: **IRL** (internal id `classic`: talk in person, the server runs the match) and **Text** (in-app chat during discussion and voting).
+- Host controls: room settings (lobby and between rounds/matches), kicking players in any phase, starting/advancing phases. If the host leaves, the next player becomes host.
+- Timers: discussion up to 30:00, voting up to 5:00, both free-entry (minutes:seconds, minimum 0:10) or 0 for "no timer". Timed phases advance automatically; untimed phases are advanced by the host. The host can always move on early.
+- Voting: pick a player from a list; you cannot vote for yourself; votes can be changed until voting closes. Voting stays open after everyone voted until the timer ends or the host ends it. The host can end voting once at least half of the living players (rounded up) have voted. At timer end, at least half voted: the plurality counts; fewer: nobody is ejected but the round counts. Voting is anonymous by default (configurable).
+- A tie opens a revote among the tied players with a fresh voting timer; a second tie ejects nobody (the round still counts).
+- The ejected player's role is revealed, plus how many imposters remain. Civilians win when every imposter is out. Imposters win when living imposters are at least as many as living civilians, or when the round limit (living imposters at the start of the round + 2) is passed.
+- Scoring (per round, on the final ballot; hidden until the match ends): a civilian voting for an imposter +1, for a civilian -1; if every living civilian voted for an imposter, +1 bonus each; every living imposter +2 per round it is not ejected, an ejected imposter -1. When the match ends the word, all roles and the per-round points are revealed. Totals accumulate over unlimited rematches in the same room.
+- Chat (Text mode): one chat, max 200 characters, links and phone numbers are rejected, profanity (English, Hinglish, Devanagari) is masked; no cooldowns or mutes. A room-wide cap of about 40 messages per 10 seconds protects the free server. Ejected players can read everything, but their own messages only reach other ejected players.
+- Disconnected players are removed immediately (no grace period, no reconnect): their slot and nickname are free at once and their points are dropped. If fewer than three players remain, or one team can no longer lose, the match ends or resets to the lobby.
+- Hindi: a per-device switch in the top bar adds Hindi next to the English text. English cannot be turned off. Server error messages stay in English.
 
 ## Deployment (free tiers only)
 
@@ -97,7 +94,7 @@ The repository includes `render.yaml` for one Node web service. It runs the comp
 - **Build Command:** `npm install --include=dev && npm run build --workspace @imposter/game-engine && npm run build --workspace @imposter/word-database && npm run build --workspace @imposter/server`
 - **Start Command:** `npm run start --workspace @imposter/server`
 - **Health Check Path:** `/health`
-- **Environment:** `NODE_ENV=production` and `WEB_ORIGIN` set to the exact public Vercel site origin, without a trailing slash.
+- **Environment:** `NODE_ENV=production` and `WEB_ORIGIN` set to the exact public Vercel site origin(s), without a trailing slash. Several origins may be listed, separated by commas.
 
 Render injects `PORT`; the server uses it automatically. Keep the service root directory empty so workspace dependencies and shared packages are available.
 
@@ -110,17 +107,13 @@ The server must run as a Render Web Service, not a serverless function, for Sock
 - Confirm that the configured Render service has the `/health` check and that `WEB_ORIGIN` matches the deployed Vercel domain exactly.
 - Verify Vercel production deployment status and the Render service's latest deploy after every configuration change.
 
-## Implemented foundation (current branch)
+## How it works
 
-- Room capacity is configurable within the 3–20 player range, and settings are validated server-side.
-- Host-only room setting updates are supported in the lobby and between rounds/matches.
-- Host kick requests are server-authorized and immediately remove the target from the room.
-- Disconnections remove players immediately and transfer host control to the first remaining connected player.
-- Server-side automatic phase timers are wired for discussion and voting; clients receive the server deadline.
-- Text chat is accepted only during Text-mode discussion and moderated server-side.
-- Room snapshots include a match-score ledger for rematch scoring.
-
-The web UI exposes online room creation, both modes, timer settings, voting, and lobby controls. CI passing proves the code typechecks, its automated tests pass, lint passes, and a production build completes. It does not by itself validate real multi-device Socket.IO behavior, deploy health, or resilience to server restarts.
+- `packages/game-engine`: pure rules (settings validation, role assignment, word choice, vote validation, round resolution and scoring).
+- `apps/server`: `RoomManager` (all room state and rules), `app.ts` (Express + Socket.IO, timers, private roles, ejected-chat channel), `chat-filter.ts` (link/phone blocking and profanity masking; the word lists are a starter list at the top of that file).
+- The server pushes one `room:updated` snapshot to the room after every change (it contains a server deadline and server clock for the countdown), plus private `game:roleAssigned` and `chat:message` events.
+- `apps/web`: the Next.js client (`lib/game-client.ts` holds the socket and state, `components/` holds the screens).
+- Tests: `npm test` runs engine, word database, server (unit, socket integration and 20-player bot simulations) and web (jsdom component) tests.
 
 ## Current technical limitations
 

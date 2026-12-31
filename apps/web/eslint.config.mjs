@@ -8,5 +8,5 @@ const compat = new FlatCompat({
   recommendedConfig: js.configs.recommended,
 });
 
-const config = [...compat.extends("next/core-web-vitals", "next/typescript")];
+const config = [{ ignores: [".next/**", "next-env.d.ts"] }, ...compat.extends("next/core-web-vitals", "next/typescript")];
 export default config;
