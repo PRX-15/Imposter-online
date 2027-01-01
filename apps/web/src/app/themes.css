@@ -19,3 +19,13 @@ html,body{background:radial-gradient(ellipse at 50% -20%,color-mix(in srgb,var(-
 .themeToggle[aria-pressed=true] .sun{opacity:1;transform:none}
 .themeToggle[aria-pressed=true] .moon{opacity:0;transform:rotate(90deg) scale(.78)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+:root{--warning:#ffd27a}:root[data-mode=light]{--warning:#8a5a00}
+button.select{text-align:left;cursor:pointer}
+.sheet{width:100%;max-width:100%;max-height:85dvh;margin:auto 0 0;padding:0;border:1px solid var(--line);border-radius:28px 28px 0 0;background:var(--panel);color:var(--text);opacity:0;translate:0 100%;transition:translate .3s,opacity .3s,overlay .3s allow-discrete,display .3s allow-discrete}
+.sheet[open]{opacity:1;translate:0}
+@starting-style{.sheet[open]{opacity:0;translate:0 100%}}
+.sheet::backdrop{background:#0009}
+.sheetBody{display:grid;gap:12px;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0}.sheet summary{cursor:pointer;font-weight:800;padding:12px 0}
+.presets{display:flex;flex-wrap:wrap;gap:8px}.presets .pill{min-height:44px}.presets [aria-pressed=true]{background:var(--primary);color:#fff}
+@media(min-width:700px){.sheet{max-width:440px;margin:auto;border-radius:24px}}
