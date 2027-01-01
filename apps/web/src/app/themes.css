@@ -1,0 +1,21 @@
+:root{--bg:#160710;--panel:#271220;--panel2:#351a2c;--field:#1c0b15;--line:#52304a;--text:#fbf0f6;--muted:#c7abbd;--purple:#f08cc4;--primary:#b22477;--accent:#5fd3e4;--green:#83e3ba;--red:#ff8096;--radius:24px}
+:root[data-mode=light]{color-scheme:light;--bg:#fbf0f6;--panel:#fff;--panel2:#f6e3ee;--field:#fff7fb;--line:#dcbccf;--text:#2a0a1c;--muted:#6d4a5e;--purple:#9a1c66;--accent:#11616d;--green:#0f6b47;--red:#b3213c}
+html,body{background:radial-gradient(ellipse at 50% -20%,color-mix(in srgb,var(--primary) 35%,transparent),transparent 55%),var(--bg)}
+.card{background:var(--panel);border-radius:var(--radius)}
+.btn{background:var(--primary);color:#fff}.brand{color:var(--text)}.eyebrow{color:var(--accent)}
+.gradient{background-image:linear-gradient(100deg,var(--text),var(--purple),var(--accent))}
+[data-material=clay] .card,.preview[data-material=clay]{background:var(--panel);box-shadow:8px 10px 24px #0004,inset 3px 3px 8px #ffffff18,inset -4px -5px 10px #0003}
+[data-material=glass] .card,.preview[data-material=glass]{background:color-mix(in srgb,var(--panel) 70%,transparent);backdrop-filter:blur(16px);box-shadow:inset 0 1px #ffffff30,0 12px 40px #0003}
+:root[data-material] .preview[data-material]{min-height:90px;border:2px solid var(--line);border-radius:18px;color:var(--text);font-weight:800}
+:root[data-material] .preview[aria-pressed=true]{border-color:var(--accent)}
+.previews{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.menu{display:grid;gap:12px}.menu summary{cursor:pointer;font-weight:800;padding:12px 0}.menu h3{margin:10px 0 2px;font-size:15px}
+.themeToggle{width:66px;height:44px;flex:none;border:1px solid var(--line);border-radius:999px;background:linear-gradient(135deg,#11131c,#242946 62%,#4c3bc5);position:relative;transition:background .6s}
+.themeToggle span{position:absolute;top:8px;left:3px;width:26px;height:26px;border-radius:50%;overflow:hidden;transform:translateX(32px);transition:transform .68s cubic-bezier(.22,1,.36,1)}
+.themeToggle img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .34s,transform .68s}
+.themeToggle .sun{opacity:0;transform:rotate(-90deg) scale(.78)}
+.themeToggle[aria-pressed=true]{background:linear-gradient(135deg,#f9f8f2,#efe2a9 55%,#f7c978)}
+.themeToggle[aria-pressed=true] span{transform:translateX(0)}
+.themeToggle[aria-pressed=true] .sun{opacity:1;transform:none}
+.themeToggle[aria-pressed=true] .moon{opacity:0;transform:rotate(90deg) scale(.78)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}

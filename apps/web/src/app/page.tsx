@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Bi, LangProvider } from "../components/lang";
 import { FinishedScreen, HomeScreen, LobbyScreen, PlayScreen, RevealScreen, ResultsScreen } from "../components/screens";
+import { Menu } from "../components/Menu";
 import { useGameClient } from "../lib/game-client";
 
 const HINDI_KEY = "imposter:hindi";
@@ -10,6 +11,7 @@ const HINDI_KEY = "imposter:hindi";
 export default function Page() {
   const client = useGameClient();
   const [hindi, setHindi] = useState(false);
+  const [menu, setMenu] = useState(false);
 
   useEffect(() => {
     try {
@@ -45,6 +47,7 @@ export default function Page() {
         <div className="topbar">
           <span className="brand">IMPOSTER</span>
           <div className="topActions">
+            <button type="button" className="pill" aria-expanded={menu} onClick={() => setMenu(!menu)}>☰ Menu</button>
             <button type="button" className={hindi ? "pill pillOn" : "pill"} aria-pressed={hindi} onClick={toggleHindi} lang="hi">
               {hindi ? "✓ हिन्दी" : "+ हिन्दी"}
             </button>
@@ -65,7 +68,8 @@ export default function Page() {
         {client.notice === "dropped" ? <div className="error"><Bi k="droppedNotice" /></div> : null}
         {client.error ? <div className="error">{client.error}</div> : null}
 
-        {screen}
+        {menu ? <Menu onClose={() => setMenu(false)} /> : null}
+        <div hidden={menu}>{screen}</div>
       </main>
     </LangProvider>
   );
