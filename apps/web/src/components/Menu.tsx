@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { readAppearance, saveAppearance, type Appearance } from "../lib/appearance";
+import { cue, readPref, savePref, type Pref } from "../lib/feedback";
 import { useHindi } from "./lang";
 
 type Pair = [en: string, hi: string];
@@ -18,7 +19,17 @@ export function Menu({ onClose }: { onClose: () => void }) {
   const hindi = useHindi();
   const t = ([en, hi]: Pair) => (hindi ? `${en} / ${hi}` : en);
   const [look, setLook] = useState<Appearance>({ material: "clay", mode: "dark" });
-  useEffect(() => setLook(readAppearance()), []);
+  const [prefs, setPrefs] = useState({ sound: false, haptics: true });
+  useEffect(() => {
+    setLook(readAppearance());
+    setPrefs({ sound: readPref("sound"), haptics: readPref("haptics") });
+  }, []);
+  const togglePref = (pref: Pref) => {
+    const on = !prefs[pref];
+    savePref(pref, on);
+    setPrefs({ ...prefs, [pref]: on });
+    if (on) cue("vote"); // a sample, so the player knows it worked
+  };
   const apply = (patch: Partial<Appearance>) => {
     const next = { ...look, ...patch };
     saveAppearance(next);
@@ -49,6 +60,14 @@ export function Menu({ onClose }: { onClose: () => void }) {
             </span>
           </button>
         </div>
+      </details>
+      <details>
+        <summary>{t(["Sound & haptics", "आवाज़ और कंपन"])}</summary>
+        <div className="presets">
+          <button type="button" className="pill" aria-pressed={prefs.sound} onClick={() => togglePref("sound")}>{t(["Sound", "आवाज़"])}: {prefs.sound ? "On" : "Off"}</button>
+          <button type="button" className="pill" aria-pressed={prefs.haptics} onClick={() => togglePref("haptics")}>{t(["Haptics", "कंपन"])}: {prefs.haptics ? "On" : "Off"}</button>
+        </div>
+        <p className="muted small">{t(["Haptics depend on your device and browser. iPhones don't support them here.", "कंपन आपके डिवाइस और ब्राउज़र पर निर्भर है। iPhone पर यह काम नहीं करता।"])}</p>
       </details>
       <details>
         <summary>{t(["How to Play", "कैसे खेलें"])}</summary>
