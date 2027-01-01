@@ -246,6 +246,7 @@ describe("timer input", () => {
   it("accepts a custom minutes:seconds time and clamps it to the maximum", () => {
     const onChange = vi.fn();
     renderWith(<TimerInput label="discussionTimer" value={437} max={1800} presets={[60, 120]} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: /^0?7:17$/ }));
     const [minutes, seconds] = screen.getAllByRole("spinbutton");
     expect(minutes).toHaveValue(7);
     expect(seconds).toHaveValue(17);
@@ -257,9 +258,10 @@ describe("timer input", () => {
   it("offers presets and a no-timer option", () => {
     const onChange = vi.fn();
     renderWith(<TimerInput label="votingTimer" value={0} max={300} presets={[30, 60]} onChange={onChange} />);
-    const select = screen.getByRole("combobox");
-    expect(within(select).getByText("No timer (host advances)")).toBeInTheDocument();
-    fireEvent.change(select, { target: { value: "60" } });
+    fireEvent.click(screen.getByRole("button", { name: "No timer (host advances)" }));
+    const sheet = within(screen.getByRole("dialog"));
+    expect(sheet.getByRole("button", { name: "No timer (host advances)" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(sheet.getByRole("button", { name: /^0?1:00$/ }));
     expect(onChange).toHaveBeenCalledWith(60);
   });
 });
