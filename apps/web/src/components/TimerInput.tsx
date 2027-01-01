@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { TIMER_MIN_SECONDS, clampInt, formatClock } from "../lib/format";
+import { clampInt, formatClock } from "../lib/format";
 import { Bi, useText } from "./lang";
+import { Sheet } from "./Sheet";
 import type { StringKey } from "../lib/i18n";
 
 interface Props {
@@ -18,8 +19,9 @@ interface Props {
 export function TimerInput({ label, value, max, presets, onChange, disabled }: Props) {
   const t = useText();
   const options = [0, ...presets];
-  const [forceCustom, setForceCustom] = useState(false);
-  const custom = forceCustom || !options.includes(value);
+  const [open, setOpen] = useState(false);
+  const custom = !options.includes(value);
+  const name = (s: number) => (s === 0 ? t("noTimer") : formatClock(s));
   const minutes = Math.floor(value / 60);
   const seconds = value % 60;
   const maxMinutes = Math.floor(max / 60);
@@ -29,27 +31,19 @@ export function TimerInput({ label, value, max, presets, onChange, disabled }: P
   return (
     <div className="field">
       <label><Bi k={label} /></label>
-      <select
-        className="select"
-        value={custom ? "custom" : String(value)}
-        disabled={disabled}
-        onChange={(event) => {
-          if (event.target.value === "custom") {
-            setForceCustom(true);
-            if (value === 0) onChange(Math.min(max, Math.max(TIMER_MIN_SECONDS, presets[0] ?? 60)));
-            return;
-          }
-          setForceCustom(false);
-          onChange(Number(event.target.value));
-        }}
-      >
-        {options.map((seconds) => (
-          <option key={seconds} value={seconds}>{seconds === 0 ? t("noTimer") : formatClock(seconds)}</option>
-        ))}
-        <option value="custom">{t("customTime")}</option>
-      </select>
-      {custom ? (
-        <>
+      <button type="button" className="select" aria-haspopup="dialog" disabled={disabled} onClick={() => setOpen(true)}>
+        {name(value)}
+      </button>
+      <Sheet open={open} title={<Bi k={label} />} onClose={() => setOpen(false)}>
+        <div className="presets">
+          {options.map((preset) => (
+            <button type="button" key={preset} className="pill" aria-pressed={value === preset} disabled={disabled} onClick={() => { onChange(preset); setOpen(false); }}>
+              {name(preset)}
+            </button>
+          ))}
+        </div>
+        <details open={custom || undefined}>
+          <summary>{t("customTime")}</summary>
           <div className="clockInputs">
             <input
               className="input"
@@ -77,8 +71,8 @@ export function TimerInput({ label, value, max, presets, onChange, disabled }: P
             <strong className="clockValue">{formatClock(value)}</strong>
           </div>
           <span className="muted small"><Bi k="maxTime" vars={{ t: formatClock(max) }} /></span>
-        </>
-      ) : null}
+        </details>
+      </Sheet>
     </div>
   );
 }
