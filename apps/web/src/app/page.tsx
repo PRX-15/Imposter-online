@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Bi, LangProvider } from "../components/lang";
 import { FinishedScreen, HomeScreen, LobbyScreen, PlayScreen, RevealScreen, ResultsScreen } from "../components/screens";
 import { Menu } from "../components/Menu";
+import { useGameCues } from "../lib/feedback";
 import { useGameClient } from "../lib/game-client";
 
 const HINDI_KEY = "imposter:hindi";
@@ -32,6 +33,7 @@ export default function Page() {
   };
 
   const { room, me } = client;
+  useGameCues(room?.phase, Boolean(room?.result?.caught), client.myVote ? `${client.myVote.ballotId}:${client.myVote.target}` : "");
   let screen = <HomeScreen client={client} />;
   if (room && me) {
     if (room.phase === "lobby") screen = <LobbyScreen client={client} room={room} meId={me.playerId} />;
